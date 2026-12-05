@@ -131,7 +131,7 @@ func (r *Repository) CreateLesson(ctx context.Context, in models.NewLesson) (mod
 	if err != nil {
 		return models.Lesson{}, fmt.Errorf("%s: begin: %w", op, err)
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 
 	q := r.queries.WithTx(tx)
 
@@ -186,7 +186,7 @@ func (r *Repository) UpdateLesson(ctx context.Context, id uuid.UUID, in models.N
 	if err != nil {
 		return models.Lesson{}, fmt.Errorf("%s: begin: %w", op, err)
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 
 	q := r.queries.WithTx(tx)
 
@@ -243,7 +243,7 @@ func (r *Repository) ReorderLessons(ctx context.Context, moduleID uuid.UUID, les
 	if err != nil {
 		return fmt.Errorf("%s: begin: %w", op, err)
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 
 	q := r.queries.WithTx(tx)
 
@@ -328,7 +328,7 @@ func (r *Repository) SaveQuiz(ctx context.Context, in models.NewQuiz) (*models.Q
 	if err != nil {
 		return nil, fmt.Errorf("%s: begin: %w", op, err)
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 
 	q := r.queries.WithTx(tx)
 

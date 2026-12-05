@@ -51,7 +51,7 @@ func (h *Handler) Upload(c *gin.Context) {
 
 		return
 	}
-	defer opened.Close()
+	defer func() { _ = opened.Close() }()
 
 	data, err := io.ReadAll(opened)
 	if err != nil {

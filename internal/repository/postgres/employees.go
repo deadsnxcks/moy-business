@@ -57,7 +57,7 @@ func (r *Repository) CreateEmployee(ctx context.Context, in models.NewEmployee) 
 	if err != nil {
 		return models.EmployeeCreated{}, fmt.Errorf("%s: begin: %w", op, err)
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 
 	q := r.queries.WithTx(tx)
 

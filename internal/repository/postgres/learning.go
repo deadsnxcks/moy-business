@@ -248,7 +248,7 @@ func (r *Repository) IssueCredentials(
 	if err != nil {
 		return fmt.Errorf("%s: begin: %w", op, err)
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 
 	q := r.queries.WithTx(tx)
 
