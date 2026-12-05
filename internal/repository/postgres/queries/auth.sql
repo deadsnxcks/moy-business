@@ -4,7 +4,7 @@ SELECT u.id, u.first_name, u.last_name, u.patronymic, u.role,
        u.email, u.password_hash, u.created_at, u.updated_at
 FROM users u
 LEFT JOIN positions p ON p.id = u.position_id
-WHERE lower(u.email) = lower($1);
+WHERE lower(u.email) = lower($1) AND u.deleted_at IS NULL;
 
 -- name: FindUserByID :one
 SELECT u.id, u.first_name, u.last_name, u.patronymic, u.role,
@@ -12,7 +12,7 @@ SELECT u.id, u.first_name, u.last_name, u.patronymic, u.role,
        u.email, u.password_hash, u.created_at, u.updated_at
 FROM users u
 LEFT JOIN positions p ON p.id = u.position_id
-WHERE u.id = $1;
+WHERE u.id = $1 AND u.deleted_at IS NULL;
 
 -- name: CreateSession :one
 INSERT INTO sessions (user_id, scope, invitation_id, token_hash, expires_at)

@@ -54,3 +54,18 @@ ORDER BY qa.completed_at DESC;
 SELECT id, route_id, code, title, is_pre_onboarding
 FROM modules
 WHERE id = $1 AND route_id = $2;
+
+-- name: SoftDeleteUser :exec
+UPDATE users
+SET deleted_at = now(), updated_at = now()
+WHERE id = $1 AND role = 'EMPLOYEE' AND deleted_at IS NULL;
+
+-- name: RevokeUserSessions :exec
+UPDATE sessions
+SET revoked_at = now()
+WHERE user_id = $1 AND revoked_at IS NULL;
+
+-- name: RevokeUserInvitations :exec
+UPDATE invitations
+SET used_at = now()
+WHERE user_id = $1 AND used_at IS NULL;

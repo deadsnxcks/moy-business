@@ -21,6 +21,7 @@ type Service interface {
 	Employee(ctx context.Context, id uuid.UUID) (adminsvc.Details, error)
 	Attempts(ctx context.Context, id uuid.UUID) ([]adminsvc.Attempt, error)
 	Decide(ctx context.Context, adminID, employeeID uuid.UUID, in adminsvc.DecideInput) (adminsvc.DecideResult, error)
+	Delete(ctx context.Context, id uuid.UUID) error
 }
 
 type Handler struct {
@@ -190,6 +191,21 @@ func (h *Handler) Employee(c *gin.Context) {
 		Acknowledgements: acknowledgements,
 		Decisions:        decisions,
 	})
+}
+
+func (h *Handler) Delete(c *gin.Context) {
+	id, ok := httpx.ParseUUIDParam(c, "id")
+	if !ok {
+		return
+	}
+
+	if err := h.svc.Delete(c.Request.Context(), id); err != nil {
+		httpx.RespondError(c, err)
+
+		return
+	}
+
+	c.Status(http.StatusNoContent)
 }
 
 func (h *Handler) Attempts(c *gin.Context) {

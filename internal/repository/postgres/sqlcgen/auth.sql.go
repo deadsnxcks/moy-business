@@ -143,7 +143,7 @@ SELECT u.id, u.first_name, u.last_name, u.patronymic, u.role,
        u.email, u.password_hash, u.created_at, u.updated_at
 FROM users u
 LEFT JOIN positions p ON p.id = u.position_id
-WHERE lower(u.email) = lower($1)
+WHERE lower(u.email) = lower($1) AND u.deleted_at IS NULL
 `
 
 type FindUserByEmailRow struct {
@@ -185,7 +185,7 @@ SELECT u.id, u.first_name, u.last_name, u.patronymic, u.role,
        u.email, u.password_hash, u.created_at, u.updated_at
 FROM users u
 LEFT JOIN positions p ON p.id = u.position_id
-WHERE u.id = $1
+WHERE u.id = $1 AND u.deleted_at IS NULL
 `
 
 type FindUserByIDRow struct {

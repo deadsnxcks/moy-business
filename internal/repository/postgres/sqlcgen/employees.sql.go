@@ -83,14 +83,27 @@ type CreateUserParams struct {
 	PositionID *uuid.UUID
 }
 
-func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, error) {
+type CreateUserRow struct {
+	ID           uuid.UUID
+	FirstName    string
+	LastName     string
+	Patronymic   *string
+	Role         string
+	PositionID   *uuid.UUID
+	Email        *string
+	PasswordHash *string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+}
+
+func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (CreateUserRow, error) {
 	row := q.db.QueryRow(ctx, createUser,
 		arg.FirstName,
 		arg.LastName,
 		arg.Patronymic,
 		arg.PositionID,
 	)
-	var i User
+	var i CreateUserRow
 	err := row.Scan(
 		&i.ID,
 		&i.FirstName,
@@ -195,7 +208,7 @@ SELECT u.id, u.first_name, u.last_name, u.patronymic, u.role,
        u.email, u.password_hash, u.created_at, u.updated_at
 FROM users u
 LEFT JOIN positions p ON p.id = u.position_id
-WHERE u.id = $1 AND u.role = 'EMPLOYEE'
+WHERE u.id = $1 AND u.role = 'EMPLOYEE' AND u.deleted_at IS NULL
 `
 
 type FindUserWithPositionRow struct {
@@ -240,7 +253,7 @@ SELECT u.id, u.first_name, u.last_name, u.patronymic, u.role,
 FROM users u
 JOIN enrollments e ON e.user_id = u.id AND e.completed_at IS NULL
 LEFT JOIN positions p ON p.id = u.position_id
-WHERE u.role = 'EMPLOYEE'
+WHERE u.role = 'EMPLOYEE' AND u.deleted_at IS NULL
 ORDER BY u.created_at DESC
 `
 

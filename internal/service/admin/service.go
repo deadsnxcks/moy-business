@@ -21,6 +21,7 @@ type Repository interface {
 	FindModuleInRoute(ctx context.Context, moduleID, routeID uuid.UUID) (models.Module, error)
 	ApplyDecision(ctx context.Context, in models.NewDecision) (models.Decision, error)
 	EmployeeProgress(ctx context.Context, enrollmentID uuid.UUID) (models.Progress, error)
+	DeleteEmployee(ctx context.Context, userID uuid.UUID) error
 }
 
 type RouteProvider interface {
@@ -125,6 +126,14 @@ func (s *Service) Attempts(ctx context.Context, id uuid.UUID) ([]Attempt, error)
 	}
 
 	return attempts, nil
+}
+
+func (s *Service) Delete(ctx context.Context, id uuid.UUID) error {
+	if _, err := s.repo.FindUserWithPosition(ctx, id); err != nil {
+		return err
+	}
+
+	return s.repo.DeleteEmployee(ctx, id)
 }
 
 func (s *Service) Decide(

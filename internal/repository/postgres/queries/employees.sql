@@ -34,7 +34,7 @@ SELECT u.id, u.first_name, u.last_name, u.patronymic, u.role,
        u.email, u.password_hash, u.created_at, u.updated_at
 FROM users u
 LEFT JOIN positions p ON p.id = u.position_id
-WHERE u.id = $1 AND u.role = 'EMPLOYEE';
+WHERE u.id = $1 AND u.role = 'EMPLOYEE' AND u.deleted_at IS NULL;
 
 -- name: ListEmployees :many
 SELECT u.id, u.first_name, u.last_name, u.patronymic, u.role,
@@ -45,7 +45,7 @@ SELECT u.id, u.first_name, u.last_name, u.patronymic, u.role,
 FROM users u
 JOIN enrollments e ON e.user_id = u.id AND e.completed_at IS NULL
 LEFT JOIN positions p ON p.id = u.position_id
-WHERE u.role = 'EMPLOYEE'
+WHERE u.role = 'EMPLOYEE' AND u.deleted_at IS NULL
 ORDER BY u.created_at DESC;
 
 -- name: EmployeeProgress :one

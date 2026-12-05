@@ -211,3 +211,37 @@ func (r *Repository) FindUserWithPosition(ctx context.Context, id uuid.UUID) (mo
 		UpdatedAt:    row.UpdatedAt,
 	}, nil
 }
+
+func (r *Repository) DeleteEmployee(ctx context.Context, userID uuid.UUID) error {
+	const op = "repository.postgres.DeleteEmployee"
+
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("%s: begin: %w", op, err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	q := r.queries.WithTx(tx)
+
+	if _, err := q.FindUserWithPosition(ctx, userID); err != nil {
+		return mapErr(err)
+	}
+
+	if err := q.RevokeUserSessions(ctx, userID); err != nil {
+		return fmt.Errorf("%s: revoke sessions: %w", op, err)
+	}
+
+	if err := q.RevokeUserInvitations(ctx, userID); err != nil {
+		return fmt.Errorf("%s: revoke invitations: %w", op, err)
+	}
+
+	if err := q.SoftDeleteUser(ctx, userID); err != nil {
+		return fmt.Errorf("%s: soft delete: %w", op, err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("%s: commit: %w", op, err)
+	}
+
+	return nil
+}

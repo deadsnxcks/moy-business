@@ -112,6 +112,7 @@ func New(
 			admin.GET("/admin/employees/:id", adminHandler.Employee)
 			admin.GET("/admin/employees/:id/attempts", adminHandler.Attempts)
 			admin.POST("/admin/employees/:id/decisions", adminHandler.Decide)
+			admin.DELETE("/admin/employees/:id", adminHandler.Delete)
 
 			admin.GET("/admin/modules", contentHandler.ListModules)
 			admin.GET("/admin/modules/:id", contentHandler.GetModule)
