@@ -1,0 +1,37 @@
+{
+  "module_code": "TEAM",
+  "title": "Проверка: команда и роли",
+  "passing_score": 80,
+  "questions": [
+    {
+      "text": "Кто отвечает за оформление кадровых документов?",
+      "explanation": "Кадровик отвечает за оформление: заявление, трудовой договор и другие кадровые документы.",
+      "lesson_file": "articles/team.md",
+      "options": [
+        {"text": "кадровик отвечает за оформление", "is_correct": true},
+        {"text": "администратор офиса", "is_correct": false},
+        {"text": "заместитель директора", "is_correct": false}
+      ]
+    },
+    {
+      "text": "К кому обратиться по вопросам канцелярии и быта?",
+      "explanation": "Канцелярские товары и бытовые вопросы решает администратор офиса.",
+      "lesson_file": "articles/team.md",
+      "options": [
+        {"text": "администратор офиса", "is_correct": true},
+        {"text": "кадровик", "is_correct": false},
+        {"text": "наставник", "is_correct": false}
+      ]
+    },
+    {
+      "text": "Кто становится наставником менеджера по закупкам?",
+      "explanation": "Для менеджера по закупкам наставником становится руководитель отдела закупок.",
+      "lesson_file": "articles/team.md",
+      "options": [
+        {"text": "руководитель отдела закупок", "is_correct": true},
+        {"text": "HR", "is_correct": false},
+        {"text": "заместитель директора", "is_correct": false}
+      ]
+    }
+  ]
+}

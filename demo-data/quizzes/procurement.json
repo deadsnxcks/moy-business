@@ -1,0 +1,37 @@
+{
+  "module_code": "PROCUREMENT",
+  "title": "Проверка: задачи и процесс закупки",
+  "passing_score": 80,
+  "questions": [
+    {
+      "text": "Что закупщик определяет до начала закупки?",
+      "explanation": "Первая задача закупщика — определить потребность и требования к товару.",
+      "lesson_file": "articles/procurement.md",
+      "options": [
+        {"text": "определить потребность и требования к товару", "is_correct": true},
+        {"text": "назначить отпуска сотрудникам", "is_correct": false},
+        {"text": "выбрать цвет стен в офисе", "is_correct": false}
+      ]
+    },
+    {
+      "text": "Где фиксируются договорённости с поставщиком?",
+      "explanation": "Все договорённости с поставщиком фиксируются в договоре поставки, а не на словах.",
+      "lesson_file": "articles/procurement.md",
+      "options": [
+        {"text": "в договоре поставки", "is_correct": true},
+        {"text": "в устной договорённости", "is_correct": false},
+        {"text": "в личном блокноте закупщика", "is_correct": false}
+      ]
+    },
+    {
+      "text": "Когда вводится KPI закупщика?",
+      "explanation": "По статье о закупке и листу мотивации KPI вводится после испытательного срока.",
+      "lesson_file": "articles/procurement.md",
+      "options": [
+        {"text": "после испытательного срока", "is_correct": true},
+        {"text": "до первого рабочего дня", "is_correct": false},
+        {"text": "только через год работы", "is_correct": false}
+      ]
+    }
+  ]
+}

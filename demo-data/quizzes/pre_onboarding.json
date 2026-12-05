@@ -1,0 +1,37 @@
+{
+  "module_code": "PRE_ONBOARDING",
+  "title": "Вводный тест по обязательным документам",
+  "passing_score": 80,
+  "questions": [
+    {
+      "text": "Во сколько начинается рабочий день?",
+      "explanation": "В правилах внутреннего трудового распорядка указано, что рабочий день начинается в 8:30.",
+      "lesson_file": "documents/rules.pdf",
+      "options": [
+        {"text": "8:30", "is_correct": true},
+        {"text": "9:00", "is_correct": false},
+        {"text": "10:00", "is_correct": false}
+      ]
+    },
+    {
+      "text": "Можно ли хранить рабочие файлы на локальном компьютере?",
+      "explanation": "Правила информационной безопасности разрешают хранить рабочие файлы только на внутреннем сервере, а не на локальном компьютере.",
+      "lesson_file": "documents/infosec.pdf",
+      "options": [
+        {"text": "только на внутреннем сервере", "is_correct": true},
+        {"text": "на рабочем столе компьютера", "is_correct": false},
+        {"text": "в личной электронной почте", "is_correct": false}
+      ]
+    },
+    {
+      "text": "Когда вводится KPI?",
+      "explanation": "По листу мотивации сотрудник получает оклад, а KPI вводится после испытательного срока.",
+      "lesson_file": "documents/motivation.pdf",
+      "options": [
+        {"text": "KPI вводится после испытательного срока", "is_correct": true},
+        {"text": "KPI вводится в первый рабочий день", "is_correct": false},
+        {"text": "KPI не применяется в компании", "is_correct": false}
+      ]
+    }
+  ]
+}

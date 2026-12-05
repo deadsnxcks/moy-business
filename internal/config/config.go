@@ -19,6 +19,7 @@ type Config struct {
 	Files    FilesConfig
 	AI       AIConfig
 	Seed     SeedConfig
+	Demo     DemoConfig
 }
 
 type HTTPConfig struct {
@@ -76,6 +77,10 @@ type AIConfig struct {
 type SeedConfig struct {
 	AdminEmail    string `env:"ADMIN_EMAIL" env-default:"admin@stell-demo.example"`
 	AdminPassword string `env:"ADMIN_PASSWORD" env-default:"admin123"`
+}
+
+type DemoConfig struct {
+	DataDir string `env:"DEMO_DATA_DIR" env-default:"./demo-data"`
 }
 
 func MustLoad() *Config {
