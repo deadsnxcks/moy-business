@@ -1,4 +1,4 @@
-package httpapi
+package httpx
 
 import (
 	"errors"
@@ -19,7 +19,7 @@ type errorResponse struct {
 	Error errorDetail `json:"error"`
 }
 
-func respondError(c *gin.Context, err error) {
+func RespondError(c *gin.Context, err error) {
 	status, code, message := errorStatus(err)
 
 	c.JSON(status, errorResponse{
@@ -31,7 +31,7 @@ func respondError(c *gin.Context, err error) {
 	})
 }
 
-func respondValidation(c *gin.Context) {
+func RespondValidation(c *gin.Context) {
 	c.JSON(http.StatusBadRequest, errorResponse{
 		Error: errorDetail{
 			Code:    "VALIDATION_ERROR",

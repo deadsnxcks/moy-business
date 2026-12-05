@@ -8,9 +8,12 @@ import (
 
 	httpserver "moy-business/internal/app/http-server"
 	"moy-business/internal/config"
-	httpapi "moy-business/internal/handler/httpapi"
+	"moy-business/internal/handlers/router"
 	"moy-business/internal/repository/postgres"
-	"moy-business/internal/service"
+	authsvc "moy-business/internal/service/auth"
+	"moy-business/internal/service/content"
+	"moy-business/internal/service/employee"
+	"moy-business/internal/service/file"
 )
 
 type App struct {
@@ -31,25 +34,18 @@ func New(ctx context.Context, log *slog.Logger, cfg *config.Config) (*App, error
 		return nil, fmt.Errorf("%s: init db: %w", op, err)
 	}
 
-	health := httpapi.NewHealthHandler(db)
-	authSvc := service.NewAuthService(log, db, cfg.Auth.SessionTTL)
-	employeeSvc := service.NewEmployeeService(
-		log,
-		db,
-		cfg.App.FrontendBaseURL,
-		cfg.App.InvitationTTL,
-	)
-	contentSvc := service.NewContentService(db, db)
-	fileSvc := service.NewFileService(db, cfg.Files.StorageDir, service.FileLimits{
+	authService := authsvc.New(log, db, cfg.Auth.SessionTTL)
+	employeeService := employee.New(log, db, cfg.App.FrontendBaseURL, cfg.App.InvitationTTL)
+	contentService := content.New(db, db)
+	fileService := file.New(db, cfg.Files.StorageDir, file.Limits{
 		MaxPDFBytes:   cfg.Files.MaxPDFBytes,
 		MaxImageBytes: cfg.Files.MaxImageBytes,
 	})
-	router := httpapi.NewRouter(cfg, log, health, authSvc, employeeSvc, contentSvc, fileSvc)
 
 	httpServer := httpserver.New(
 		log,
 		cfg.HTTP.Port,
-		router,
+		router.New(cfg, log, db, authService, employeeService, contentService, fileService),
 		cfg.HTTP.ReadTimeout,
 		cfg.HTTP.WriteTimeout,
 	)

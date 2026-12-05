@@ -1,4 +1,4 @@
-package httpapi
+package employee
 
 import (
 	"context"
@@ -10,36 +10,38 @@ import (
 
 	"moy-business/internal/domain"
 	"moy-business/internal/domain/models"
-	"moy-business/internal/service"
+	"moy-business/internal/handlers/dto"
+	"moy-business/internal/handlers/httpx"
+	employeesvc "moy-business/internal/service/employee"
 )
 
-type EmployeeService interface {
-	Create(ctx context.Context, in service.CreateEmployeeInput) (service.CreateEmployeeResult, error)
-	List(ctx context.Context) ([]service.EmployeeWithProgress, error)
+type Service interface {
+	Create(ctx context.Context, in employeesvc.CreateInput) (employeesvc.CreateResult, error)
+	List(ctx context.Context) ([]employeesvc.WithProgress, error)
 	ListPositions(ctx context.Context) ([]models.Position, error)
 }
 
-type EmployeeHandler struct {
-	svc EmployeeService
+type Handler struct {
+	svc Service
 }
 
-func NewEmployeeHandler(svc EmployeeService) *EmployeeHandler {
-	return &EmployeeHandler{svc: svc}
+func New(svc Service) *Handler {
+	return &Handler{svc: svc}
 }
 
-type createEmployeeRequest struct {
+type createRequest struct {
 	FirstName  string  `json:"first_name" binding:"required"`
 	LastName   string  `json:"last_name" binding:"required"`
 	Patronymic *string `json:"patronymic"`
 	PositionID string  `json:"position_id" binding:"required,uuid"`
 }
 
-type createEmployeeResponse struct {
-	Employee            userDTO `json:"employee"`
-	EnrollmentID        string  `json:"enrollment_id"`
-	Status              string  `json:"status"`
-	InvitationURL       string  `json:"invitation_url"`
-	InvitationExpiresAt string  `json:"invitation_expires_at"`
+type createResponse struct {
+	Employee            dto.User `json:"employee"`
+	EnrollmentID        string   `json:"enrollment_id"`
+	Status              string   `json:"status"`
+	InvitationURL       string   `json:"invitation_url"`
+	InvitationExpiresAt string   `json:"invitation_expires_at"`
 }
 
 type positionDTO struct {
@@ -53,7 +55,7 @@ type progressDTO struct {
 	Percent        float64 `json:"percent"`
 }
 
-type employeeItemDTO struct {
+type itemDTO struct {
 	ID           string      `json:"id"`
 	FirstName    string      `json:"first_name"`
 	LastName     string      `json:"last_name"`
@@ -67,35 +69,35 @@ type employeeItemDTO struct {
 	Progress     progressDTO `json:"progress"`
 }
 
-func (h *EmployeeHandler) Create(c *gin.Context) {
-	var req createEmployeeRequest
+func (h *Handler) Create(c *gin.Context) {
+	var req createRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		respondValidation(c)
+		httpx.RespondValidation(c)
 
 		return
 	}
 
 	positionID, err := uuid.Parse(req.PositionID)
 	if err != nil {
-		respondValidation(c)
+		httpx.RespondValidation(c)
 
 		return
 	}
 
-	result, err := h.svc.Create(c.Request.Context(), service.CreateEmployeeInput{
+	result, err := h.svc.Create(c.Request.Context(), employeesvc.CreateInput{
 		FirstName:  req.FirstName,
 		LastName:   req.LastName,
 		Patronymic: req.Patronymic,
 		PositionID: positionID,
 	})
 	if err != nil {
-		respondError(c, err)
+		httpx.RespondError(c, err)
 
 		return
 	}
 
-	c.JSON(http.StatusCreated, createEmployeeResponse{
-		Employee:            toUserDTO(result.Employee.User),
+	c.JSON(http.StatusCreated, createResponse{
+		Employee:            dto.NewUser(result.Employee.User),
 		EnrollmentID:        result.Employee.Enrollment.ID.String(),
 		Status:              string(result.Employee.Enrollment.Status),
 		InvitationURL:       result.InvitationURL,
@@ -103,26 +105,26 @@ func (h *EmployeeHandler) Create(c *gin.Context) {
 	})
 }
 
-func (h *EmployeeHandler) List(c *gin.Context) {
+func (h *Handler) List(c *gin.Context) {
 	employees, err := h.svc.List(c.Request.Context())
 	if err != nil {
-		respondError(c, err)
+		httpx.RespondError(c, err)
 
 		return
 	}
 
-	items := make([]employeeItemDTO, 0, len(employees))
+	items := make([]itemDTO, 0, len(employees))
 	for _, employee := range employees {
-		items = append(items, toEmployeeItemDTO(employee))
+		items = append(items, toItemDTO(employee))
 	}
 
 	c.JSON(http.StatusOK, items)
 }
 
-func (h *EmployeeHandler) ListPositions(c *gin.Context) {
+func (h *Handler) ListPositions(c *gin.Context) {
 	positions, err := h.svc.ListPositions(c.Request.Context())
 	if err != nil {
-		respondError(c, err)
+		httpx.RespondError(c, err)
 
 		return
 	}
@@ -138,10 +140,10 @@ func (h *EmployeeHandler) ListPositions(c *gin.Context) {
 	c.JSON(http.StatusOK, items)
 }
 
-func toEmployeeItemDTO(employee service.EmployeeWithProgress) employeeItemDTO {
-	user := toUserDTO(employee.Employee.User)
+func toItemDTO(employee employeesvc.WithProgress) itemDTO {
+	user := dto.NewUser(employee.Employee.User)
 
-	return employeeItemDTO{
+	return itemDTO{
 		ID:           user.ID,
 		FirstName:    user.FirstName,
 		LastName:     user.LastName,

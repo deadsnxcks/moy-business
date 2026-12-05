@@ -1,4 +1,4 @@
-package httpapi
+package content
 
 import (
 	"context"
@@ -9,27 +9,28 @@ import (
 	"github.com/google/uuid"
 
 	"moy-business/internal/domain/models"
-	"moy-business/internal/service"
+	"moy-business/internal/handlers/httpx"
+	contentsvc "moy-business/internal/service/content"
 )
 
-type ContentService interface {
+type Service interface {
 	ListModules(ctx context.Context) ([]models.Module, error)
-	GetModule(ctx context.Context, id uuid.UUID) (service.ModuleDetails, error)
+	GetModule(ctx context.Context, id uuid.UUID) (contentsvc.ModuleDetails, error)
 	ListLessons(ctx context.Context, moduleID uuid.UUID) ([]models.Lesson, error)
-	CreateLesson(ctx context.Context, moduleID uuid.UUID, in service.LessonInput) (models.Lesson, error)
-	UpdateLesson(ctx context.Context, id uuid.UUID, in service.LessonInput) (models.Lesson, error)
+	CreateLesson(ctx context.Context, moduleID uuid.UUID, in contentsvc.LessonInput) (models.Lesson, error)
+	UpdateLesson(ctx context.Context, id uuid.UUID, in contentsvc.LessonInput) (models.Lesson, error)
 	DeleteLesson(ctx context.Context, id uuid.UUID) error
 	ReorderLessons(ctx context.Context, moduleID uuid.UUID, lessonIDs []uuid.UUID) error
 	GetQuiz(ctx context.Context, moduleID uuid.UUID) (*models.Quiz, error)
 	SaveQuiz(ctx context.Context, moduleID uuid.UUID, in models.NewQuiz) (*models.Quiz, error)
 }
 
-type ContentHandler struct {
-	svc ContentService
+type Handler struct {
+	svc Service
 }
 
-func NewContentHandler(svc ContentService) *ContentHandler {
-	return &ContentHandler{svc: svc}
+func New(svc Service) *Handler {
+	return &Handler{svc: svc}
 }
 
 type moduleDTO struct {
@@ -128,10 +129,10 @@ type quizResponse struct {
 	Questions    []questionResponse `json:"questions"`
 }
 
-func (h *ContentHandler) ListModules(c *gin.Context) {
+func (h *Handler) ListModules(c *gin.Context) {
 	modules, err := h.svc.ListModules(c.Request.Context())
 	if err != nil {
-		respondError(c, err)
+		httpx.RespondError(c, err)
 
 		return
 	}
@@ -144,15 +145,15 @@ func (h *ContentHandler) ListModules(c *gin.Context) {
 	c.JSON(http.StatusOK, items)
 }
 
-func (h *ContentHandler) GetModule(c *gin.Context) {
-	id, ok := parseUUIDParam(c, "id")
+func (h *Handler) GetModule(c *gin.Context) {
+	id, ok := httpx.ParseUUIDParam(c, "id")
 	if !ok {
 		return
 	}
 
 	details, err := h.svc.GetModule(c.Request.Context(), id)
 	if err != nil {
-		respondError(c, err)
+		httpx.RespondError(c, err)
 
 		return
 	}
@@ -164,15 +165,15 @@ func (h *ContentHandler) GetModule(c *gin.Context) {
 	})
 }
 
-func (h *ContentHandler) CreateLesson(c *gin.Context) {
-	moduleID, ok := parseUUIDParam(c, "id")
+func (h *Handler) CreateLesson(c *gin.Context) {
+	moduleID, ok := httpx.ParseUUIDParam(c, "id")
 	if !ok {
 		return
 	}
 
 	var req lessonRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		respondValidation(c)
+		httpx.RespondValidation(c)
 
 		return
 	}
@@ -184,7 +185,7 @@ func (h *ContentHandler) CreateLesson(c *gin.Context) {
 
 	lesson, err := h.svc.CreateLesson(c.Request.Context(), moduleID, in)
 	if err != nil {
-		respondError(c, err)
+		httpx.RespondError(c, err)
 
 		return
 	}
@@ -192,15 +193,15 @@ func (h *ContentHandler) CreateLesson(c *gin.Context) {
 	c.JSON(http.StatusCreated, toLessonDTO(lesson))
 }
 
-func (h *ContentHandler) UpdateLesson(c *gin.Context) {
-	id, ok := parseUUIDParam(c, "id")
+func (h *Handler) UpdateLesson(c *gin.Context) {
+	id, ok := httpx.ParseUUIDParam(c, "id")
 	if !ok {
 		return
 	}
 
 	var req lessonRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		respondValidation(c)
+		httpx.RespondValidation(c)
 
 		return
 	}
@@ -212,7 +213,7 @@ func (h *ContentHandler) UpdateLesson(c *gin.Context) {
 
 	lesson, err := h.svc.UpdateLesson(c.Request.Context(), id, in)
 	if err != nil {
-		respondError(c, err)
+		httpx.RespondError(c, err)
 
 		return
 	}
@@ -220,14 +221,14 @@ func (h *ContentHandler) UpdateLesson(c *gin.Context) {
 	c.JSON(http.StatusOK, toLessonDTO(lesson))
 }
 
-func (h *ContentHandler) DeleteLesson(c *gin.Context) {
-	id, ok := parseUUIDParam(c, "id")
+func (h *Handler) DeleteLesson(c *gin.Context) {
+	id, ok := httpx.ParseUUIDParam(c, "id")
 	if !ok {
 		return
 	}
 
 	if err := h.svc.DeleteLesson(c.Request.Context(), id); err != nil {
-		respondError(c, err)
+		httpx.RespondError(c, err)
 
 		return
 	}
@@ -235,33 +236,33 @@ func (h *ContentHandler) DeleteLesson(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
-func (h *ContentHandler) ReorderLessons(c *gin.Context) {
-	moduleID, ok := parseUUIDParam(c, "id")
+func (h *Handler) ReorderLessons(c *gin.Context) {
+	moduleID, ok := httpx.ParseUUIDParam(c, "id")
 	if !ok {
 		return
 	}
 
 	var req orderRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		respondValidation(c)
+		httpx.RespondValidation(c)
 
 		return
 	}
 
-	lessonIDs, ok := parseUUIDs(c, req.LessonIDs)
+	lessonIDs, ok := httpx.ParseUUIDs(c, req.LessonIDs)
 	if !ok {
 		return
 	}
 
 	if err := h.svc.ReorderLessons(c.Request.Context(), moduleID, lessonIDs); err != nil {
-		respondError(c, err)
+		httpx.RespondError(c, err)
 
 		return
 	}
 
 	lessons, err := h.svc.ListLessons(c.Request.Context(), moduleID)
 	if err != nil {
-		respondError(c, err)
+		httpx.RespondError(c, err)
 
 		return
 	}
@@ -269,15 +270,15 @@ func (h *ContentHandler) ReorderLessons(c *gin.Context) {
 	c.JSON(http.StatusOK, toLessonsDTO(lessons))
 }
 
-func (h *ContentHandler) GetQuiz(c *gin.Context) {
-	moduleID, ok := parseUUIDParam(c, "id")
+func (h *Handler) GetQuiz(c *gin.Context) {
+	moduleID, ok := httpx.ParseUUIDParam(c, "id")
 	if !ok {
 		return
 	}
 
 	quiz, err := h.svc.GetQuiz(c.Request.Context(), moduleID)
 	if err != nil {
-		respondError(c, err)
+		httpx.RespondError(c, err)
 
 		return
 	}
@@ -285,15 +286,15 @@ func (h *ContentHandler) GetQuiz(c *gin.Context) {
 	c.JSON(http.StatusOK, toQuizResponse(quiz))
 }
 
-func (h *ContentHandler) SaveQuiz(c *gin.Context) {
-	moduleID, ok := parseUUIDParam(c, "id")
+func (h *Handler) SaveQuiz(c *gin.Context) {
+	moduleID, ok := httpx.ParseUUIDParam(c, "id")
 	if !ok {
 		return
 	}
 
 	var req quizRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		respondValidation(c)
+		httpx.RespondValidation(c)
 
 		return
 	}
@@ -305,7 +306,7 @@ func (h *ContentHandler) SaveQuiz(c *gin.Context) {
 
 	quiz, err := h.svc.SaveQuiz(c.Request.Context(), moduleID, in)
 	if err != nil {
-		respondError(c, err)
+		httpx.RespondError(c, err)
 
 		return
 	}
@@ -313,8 +314,8 @@ func (h *ContentHandler) SaveQuiz(c *gin.Context) {
 	c.JSON(http.StatusOK, toQuizResponse(quiz))
 }
 
-func toLessonInput(c *gin.Context, req lessonRequest) (service.LessonInput, bool) {
-	in := service.LessonInput{
+func toLessonInput(c *gin.Context, req lessonRequest) (contentsvc.LessonInput, bool) {
+	in := contentsvc.LessonInput{
 		Title:                   req.Title,
 		Type:                    models.LessonType(req.Type),
 		Content:                 req.Content,
@@ -325,9 +326,9 @@ func toLessonInput(c *gin.Context, req lessonRequest) (service.LessonInput, bool
 	if req.FileID != nil && *req.FileID != "" {
 		fileID, err := uuid.Parse(*req.FileID)
 		if err != nil {
-			respondValidation(c)
+			httpx.RespondValidation(c)
 
-			return service.LessonInput{}, false
+			return contentsvc.LessonInput{}, false
 		}
 
 		in.FileID = &fileID
@@ -336,9 +337,9 @@ func toLessonInput(c *gin.Context, req lessonRequest) (service.LessonInput, bool
 	for _, raw := range req.ImageIDs {
 		imageID, err := uuid.Parse(raw)
 		if err != nil {
-			respondValidation(c)
+			httpx.RespondValidation(c)
 
-			return service.LessonInput{}, false
+			return contentsvc.LessonInput{}, false
 		}
 
 		in.ImageIDs = append(in.ImageIDs, imageID)
@@ -364,7 +365,7 @@ func toNewQuiz(c *gin.Context, req quizRequest) (models.NewQuiz, bool) {
 		if question.LessonID != nil && *question.LessonID != "" {
 			lessonID, err := uuid.Parse(*question.LessonID)
 			if err != nil {
-				respondValidation(c)
+				httpx.RespondValidation(c)
 
 				return models.NewQuiz{}, false
 			}

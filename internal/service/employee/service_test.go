@@ -1,4 +1,4 @@
-package service
+package employee
 
 import (
 	"context"
@@ -83,10 +83,10 @@ func (f *fakeEmployeeRepo) EmployeeProgress(_ context.Context, enrollmentID uuid
 	return f.progress[enrollmentID], nil
 }
 
-func newTestEmployeeService(repo EmployeeRepository) *EmployeeService {
+func newTestEmployeeService(repo Repository) *Service {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 
-	return NewEmployeeService(log, repo, "http://localhost:5173/", time.Hour)
+	return New(log, repo, "http://localhost:5173/", time.Hour)
 }
 
 func TestCreateEmployee(t *testing.T) {
@@ -96,7 +96,7 @@ func TestCreateEmployee(t *testing.T) {
 	repo.routes[positionID] = models.Route{ID: uuid.New(), PositionID: positionID}
 	svc := newTestEmployeeService(repo)
 
-	result, err := svc.Create(context.Background(), CreateEmployeeInput{
+	result, err := svc.Create(context.Background(), CreateInput{
 		FirstName:  "Иван",
 		LastName:   "Иванов",
 		PositionID: positionID,
@@ -122,7 +122,7 @@ func TestCreateEmployee(t *testing.T) {
 func TestCreateEmployeeUnknownPosition(t *testing.T) {
 	svc := newTestEmployeeService(newFakeEmployeeRepo())
 
-	_, err := svc.Create(context.Background(), CreateEmployeeInput{
+	_, err := svc.Create(context.Background(), CreateInput{
 		FirstName:  "Иван",
 		LastName:   "Иванов",
 		PositionID: uuid.New(),

@@ -1,4 +1,4 @@
-package service
+package auth
 
 import (
 	"context"
@@ -110,10 +110,10 @@ func (f *fakeRepo) FindActiveEnrollmentByUserID(_ context.Context, userID uuid.U
 	return enrollment, nil
 }
 
-func newTestService(repo Repository) *AuthService {
+func newTestService(repo Repository) *Service {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 
-	return NewAuthService(log, repo, time.Hour)
+	return New(log, repo, time.Hour)
 }
 
 func addUser(t *testing.T, repo *fakeRepo, password string) models.User {

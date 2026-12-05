@@ -1,4 +1,4 @@
-package service
+package file
 
 import (
 	"context"
@@ -15,32 +15,32 @@ import (
 	"moy-business/internal/domain/models"
 )
 
-type FileRepository interface {
+type Repository interface {
 	CreateFile(ctx context.Context, in models.NewFile) (models.File, error)
 	FindFileByID(ctx context.Context, id uuid.UUID) (models.File, error)
 	CanEmployeeAccessFile(ctx context.Context, fileID, userID uuid.UUID, fullAccess bool) (bool, error)
 }
 
-type FileLimits struct {
+type Limits struct {
 	MaxPDFBytes   int64
 	MaxImageBytes int64
 }
 
-type FileService struct {
-	repo       FileRepository
+type Service struct {
+	repo       Repository
 	storageDir string
-	limits     FileLimits
+	limits     Limits
 }
 
-func NewFileService(repo FileRepository, storageDir string, limits FileLimits) *FileService {
-	return &FileService{
+func New(repo Repository, storageDir string, limits Limits) *Service {
+	return &Service{
 		repo:       repo,
 		storageDir: storageDir,
 		limits:     limits,
 	}
 }
 
-func (s *FileService) Save(ctx context.Context, originalName string, data []byte) (models.File, error) {
+func (s *Service) Save(ctx context.Context, originalName string, data []byte) (models.File, error) {
 	if len(data) == 0 {
 		return models.File{}, domain.ErrUnsupportedFileType
 	}
@@ -85,7 +85,7 @@ func (s *FileService) Save(ctx context.Context, originalName string, data []byte
 	return file, nil
 }
 
-func (s *FileService) Open(
+func (s *Service) Open(
 	ctx context.Context,
 	authCtx models.AuthContext,
 	fileID uuid.UUID,
@@ -123,7 +123,7 @@ func (s *FileService) Open(
 	return file, data, nil
 }
 
-func (s *FileService) allowed(mimeType string) (string, int64, bool) {
+func (s *Service) allowed(mimeType string) (string, int64, bool) {
 	switch mimeType {
 	case "application/pdf":
 		return ".pdf", s.limits.MaxPDFBytes, true

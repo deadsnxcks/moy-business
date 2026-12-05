@@ -1,4 +1,4 @@
-package service
+package auth
 
 import (
 	"context"
@@ -25,13 +25,13 @@ type Repository interface {
 	FindActiveEnrollmentByUserID(ctx context.Context, userID uuid.UUID) (models.Enrollment, error)
 }
 
-type AuthService struct {
+type Service struct {
 	log        *slog.Logger
 	repo       Repository
 	sessionTTL time.Duration
 }
 
-type AuthResult struct {
+type Result struct {
 	Token      string
 	ExpiresAt  time.Time
 	Scope      models.Scope
@@ -39,65 +39,65 @@ type AuthResult struct {
 	Enrollment *models.Enrollment
 }
 
-func NewAuthService(log *slog.Logger, repo Repository, sessionTTL time.Duration) *AuthService {
-	return &AuthService{
+func New(log *slog.Logger, repo Repository, sessionTTL time.Duration) *Service {
+	return &Service{
 		log:        log,
 		repo:       repo,
 		sessionTTL: sessionTTL,
 	}
 }
 
-func (s *AuthService) Login(ctx context.Context, email, password string) (AuthResult, error) {
+func (s *Service) Login(ctx context.Context, email, password string) (Result, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
 
 	user, err := s.repo.FindUserByEmail(ctx, email)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
-			return AuthResult{}, domain.ErrInvalidCredentials
+			return Result{}, domain.ErrInvalidCredentials
 		}
 
-		return AuthResult{}, err
+		return Result{}, err
 	}
 
 	if user.PasswordHash == nil {
-		return AuthResult{}, domain.ErrInvalidCredentials
+		return Result{}, domain.ErrInvalidCredentials
 	}
 
 	if err := bcrypt.CompareHashAndPassword([]byte(*user.PasswordHash), []byte(password)); err != nil {
-		return AuthResult{}, domain.ErrInvalidCredentials
+		return Result{}, domain.ErrInvalidCredentials
 	}
 
 	return s.issue(ctx, user, models.ScopeFull, nil)
 }
 
-func (s *AuthService) InvitationLogin(ctx context.Context, raw string) (AuthResult, error) {
+func (s *Service) InvitationLogin(ctx context.Context, raw string) (Result, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
-		return AuthResult{}, domain.ErrInvitationInvalid
+		return Result{}, domain.ErrInvitationInvalid
 	}
 
 	invitation, err := s.repo.FindInvitationByTokenHash(ctx, token.Hash(raw))
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
-			return AuthResult{}, domain.ErrInvitationInvalid
+			return Result{}, domain.ErrInvitationInvalid
 		}
 
-		return AuthResult{}, err
+		return Result{}, err
 	}
 
 	if invitation.UsedAt != nil || !time.Now().Before(invitation.ExpiresAt) {
-		return AuthResult{}, domain.ErrInvitationInvalid
+		return Result{}, domain.ErrInvitationInvalid
 	}
 
 	user, err := s.repo.FindUserByID(ctx, invitation.UserID)
 	if err != nil {
-		return AuthResult{}, err
+		return Result{}, err
 	}
 
 	return s.issue(ctx, user, models.ScopePreOnboarding, &invitation.ID)
 }
 
-func (s *AuthService) Authenticate(ctx context.Context, raw string) (models.AuthContext, error) {
+func (s *Service) Authenticate(ctx context.Context, raw string) (models.AuthContext, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return models.AuthContext{}, domain.ErrUnauthorized
@@ -137,19 +137,19 @@ func (s *AuthService) Authenticate(ctx context.Context, raw string) (models.Auth
 	}, nil
 }
 
-func (s *AuthService) Logout(ctx context.Context, sessionID uuid.UUID) error {
+func (s *Service) Logout(ctx context.Context, sessionID uuid.UUID) error {
 	return s.repo.RevokeSession(ctx, sessionID)
 }
 
-func (s *AuthService) issue(
+func (s *Service) issue(
 	ctx context.Context,
 	user models.User,
 	scope models.Scope,
 	invitationID *uuid.UUID,
-) (AuthResult, error) {
+) (Result, error) {
 	raw, hash, err := token.Generate()
 	if err != nil {
-		return AuthResult{}, err
+		return Result{}, err
 	}
 
 	expiresAt := time.Now().Add(s.sessionTTL)
@@ -162,10 +162,10 @@ func (s *AuthService) issue(
 		ExpiresAt:    expiresAt,
 	})
 	if err != nil {
-		return AuthResult{}, err
+		return Result{}, err
 	}
 
-	return AuthResult{
+	return Result{
 		Token:      raw,
 		ExpiresAt:  session.ExpiresAt,
 		Scope:      session.Scope,
@@ -174,7 +174,7 @@ func (s *AuthService) issue(
 	}, nil
 }
 
-func (s *AuthService) enrollment(ctx context.Context, user models.User) *models.Enrollment {
+func (s *Service) enrollment(ctx context.Context, user models.User) *models.Enrollment {
 	if user.Role != models.RoleEmployee {
 		return nil
 	}

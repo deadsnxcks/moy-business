@@ -1,4 +1,4 @@
-package service
+package employee
 
 import (
 	"context"
@@ -14,7 +14,7 @@ import (
 	"moy-business/pkg/token"
 )
 
-type EmployeeRepository interface {
+type Repository interface {
 	FindPositionByID(ctx context.Context, id uuid.UUID) (models.Position, error)
 	ListPositions(ctx context.Context) ([]models.Position, error)
 	CreateEmployee(ctx context.Context, in models.NewEmployee) (models.EmployeeCreated, error)
@@ -22,39 +22,39 @@ type EmployeeRepository interface {
 	EmployeeProgress(ctx context.Context, enrollmentID uuid.UUID) (models.Progress, error)
 }
 
-type EmployeeService struct {
+type Service struct {
 	log             *slog.Logger
-	repo            EmployeeRepository
+	repo            Repository
 	frontendBaseURL string
 	invitationTTL   time.Duration
 }
 
-type CreateEmployeeInput struct {
+type CreateInput struct {
 	FirstName  string
 	LastName   string
 	Patronymic *string
 	PositionID uuid.UUID
 }
 
-type CreateEmployeeResult struct {
+type CreateResult struct {
 	Employee            models.EmployeeCreated
 	InvitationToken     string
 	InvitationURL       string
 	InvitationExpiresAt time.Time
 }
 
-type EmployeeWithProgress struct {
+type WithProgress struct {
 	Employee models.EmployeeListItem
 	Progress models.Progress
 }
 
-func NewEmployeeService(
+func New(
 	log *slog.Logger,
-	repo EmployeeRepository,
+	repo Repository,
 	frontendBaseURL string,
 	invitationTTL time.Duration,
-) *EmployeeService {
-	return &EmployeeService{
+) *Service {
+	return &Service{
 		log:             log,
 		repo:            repo,
 		frontendBaseURL: strings.TrimRight(frontendBaseURL, "/"),
@@ -62,18 +62,18 @@ func NewEmployeeService(
 	}
 }
 
-func (s *EmployeeService) Create(ctx context.Context, in CreateEmployeeInput) (CreateEmployeeResult, error) {
+func (s *Service) Create(ctx context.Context, in CreateInput) (CreateResult, error) {
 	if _, err := s.repo.FindPositionByID(ctx, in.PositionID); err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
-			return CreateEmployeeResult{}, domain.ErrInvalidPosition
+			return CreateResult{}, domain.ErrInvalidPosition
 		}
 
-		return CreateEmployeeResult{}, err
+		return CreateResult{}, err
 	}
 
 	raw, hash, err := token.Generate()
 	if err != nil {
-		return CreateEmployeeResult{}, err
+		return CreateResult{}, err
 	}
 
 	expiresAt := time.Now().Add(s.invitationTTL)
@@ -87,10 +87,10 @@ func (s *EmployeeService) Create(ctx context.Context, in CreateEmployeeInput) (C
 		InvitationExpiresAt: expiresAt,
 	})
 	if err != nil {
-		return CreateEmployeeResult{}, err
+		return CreateResult{}, err
 	}
 
-	return CreateEmployeeResult{
+	return CreateResult{
 		Employee:            created,
 		InvitationToken:     raw,
 		InvitationURL:       s.frontendBaseURL + "/invite/" + raw,
@@ -98,20 +98,20 @@ func (s *EmployeeService) Create(ctx context.Context, in CreateEmployeeInput) (C
 	}, nil
 }
 
-func (s *EmployeeService) List(ctx context.Context) ([]EmployeeWithProgress, error) {
+func (s *Service) List(ctx context.Context) ([]WithProgress, error) {
 	employees, err := s.repo.ListEmployees(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	result := make([]EmployeeWithProgress, 0, len(employees))
+	result := make([]WithProgress, 0, len(employees))
 	for _, employee := range employees {
 		progress, err := s.repo.EmployeeProgress(ctx, employee.Enrollment.ID)
 		if err != nil {
 			return nil, err
 		}
 
-		result = append(result, EmployeeWithProgress{
+		result = append(result, WithProgress{
 			Employee: employee,
 			Progress: progress,
 		})
@@ -120,6 +120,6 @@ func (s *EmployeeService) List(ctx context.Context) ([]EmployeeWithProgress, err
 	return result, nil
 }
 
-func (s *EmployeeService) ListPositions(ctx context.Context) ([]models.Position, error) {
+func (s *Service) ListPositions(ctx context.Context) ([]models.Position, error) {
 	return s.repo.ListPositions(ctx)
 }

@@ -1,4 +1,4 @@
-package service
+package content
 
 import (
 	"context"
@@ -11,7 +11,7 @@ import (
 	"moy-business/internal/domain/models"
 )
 
-type ContentRepository interface {
+type Repository interface {
 	ListModules(ctx context.Context) ([]models.Module, error)
 	FindModuleByID(ctx context.Context, id uuid.UUID) (models.Module, error)
 	ListLessonsByModule(ctx context.Context, moduleID uuid.UUID) ([]models.Lesson, error)
@@ -25,13 +25,13 @@ type ContentRepository interface {
 	SaveQuiz(ctx context.Context, in models.NewQuiz) (*models.Quiz, error)
 }
 
-type LessonFileRepository interface {
+type FileRepository interface {
 	FindFileByID(ctx context.Context, id uuid.UUID) (models.File, error)
 }
 
-type ContentService struct {
-	repo  ContentRepository
-	files LessonFileRepository
+type Service struct {
+	repo  Repository
+	files FileRepository
 }
 
 type LessonInput struct {
@@ -49,15 +49,15 @@ type ModuleDetails struct {
 	Quiz    *models.QuizSummary
 }
 
-func NewContentService(repo ContentRepository, files LessonFileRepository) *ContentService {
-	return &ContentService{repo: repo, files: files}
+func New(repo Repository, files FileRepository) *Service {
+	return &Service{repo: repo, files: files}
 }
 
-func (s *ContentService) ListModules(ctx context.Context) ([]models.Module, error) {
+func (s *Service) ListModules(ctx context.Context) ([]models.Module, error) {
 	return s.repo.ListModules(ctx)
 }
 
-func (s *ContentService) GetModule(ctx context.Context, id uuid.UUID) (ModuleDetails, error) {
+func (s *Service) GetModule(ctx context.Context, id uuid.UUID) (ModuleDetails, error) {
 	module, err := s.repo.FindModuleByID(ctx, id)
 	if err != nil {
 		return ModuleDetails{}, err
@@ -88,7 +88,15 @@ func (s *ContentService) GetModule(ctx context.Context, id uuid.UUID) (ModuleDet
 	return details, nil
 }
 
-func (s *ContentService) CreateLesson(ctx context.Context, moduleID uuid.UUID, in LessonInput) (models.Lesson, error) {
+func (s *Service) ListLessons(ctx context.Context, moduleID uuid.UUID) ([]models.Lesson, error) {
+	if _, err := s.repo.FindModuleByID(ctx, moduleID); err != nil {
+		return nil, err
+	}
+
+	return s.repo.ListLessonsByModule(ctx, moduleID)
+}
+
+func (s *Service) CreateLesson(ctx context.Context, moduleID uuid.UUID, in LessonInput) (models.Lesson, error) {
 	if _, err := s.repo.FindModuleByID(ctx, moduleID); err != nil {
 		return models.Lesson{}, err
 	}
@@ -100,7 +108,7 @@ func (s *ContentService) CreateLesson(ctx context.Context, moduleID uuid.UUID, i
 	return s.repo.CreateLesson(ctx, toNewLesson(moduleID, in))
 }
 
-func (s *ContentService) UpdateLesson(ctx context.Context, id uuid.UUID, in LessonInput) (models.Lesson, error) {
+func (s *Service) UpdateLesson(ctx context.Context, id uuid.UUID, in LessonInput) (models.Lesson, error) {
 	existing, err := s.repo.FindLessonByID(ctx, id)
 	if err != nil {
 		return models.Lesson{}, err
@@ -113,7 +121,7 @@ func (s *ContentService) UpdateLesson(ctx context.Context, id uuid.UUID, in Less
 	return s.repo.UpdateLesson(ctx, id, toNewLesson(existing.ModuleID, in))
 }
 
-func (s *ContentService) DeleteLesson(ctx context.Context, id uuid.UUID) error {
+func (s *Service) DeleteLesson(ctx context.Context, id uuid.UUID) error {
 	if _, err := s.repo.FindLessonByID(ctx, id); err != nil {
 		return err
 	}
@@ -121,7 +129,7 @@ func (s *ContentService) DeleteLesson(ctx context.Context, id uuid.UUID) error {
 	return s.repo.SoftDeleteLesson(ctx, id)
 }
 
-func (s *ContentService) ReorderLessons(ctx context.Context, moduleID uuid.UUID, lessonIDs []uuid.UUID) error {
+func (s *Service) ReorderLessons(ctx context.Context, moduleID uuid.UUID, lessonIDs []uuid.UUID) error {
 	if _, err := s.repo.FindModuleByID(ctx, moduleID); err != nil {
 		return err
 	}
@@ -156,15 +164,7 @@ func (s *ContentService) ReorderLessons(ctx context.Context, moduleID uuid.UUID,
 	return s.repo.ReorderLessons(ctx, moduleID, lessonIDs)
 }
 
-func (s *ContentService) ListLessons(ctx context.Context, moduleID uuid.UUID) ([]models.Lesson, error) {
-	if _, err := s.repo.FindModuleByID(ctx, moduleID); err != nil {
-		return nil, err
-	}
-
-	return s.repo.ListLessonsByModule(ctx, moduleID)
-}
-
-func (s *ContentService) GetQuiz(ctx context.Context, moduleID uuid.UUID) (*models.Quiz, error) {
+func (s *Service) GetQuiz(ctx context.Context, moduleID uuid.UUID) (*models.Quiz, error) {
 	if _, err := s.repo.FindModuleByID(ctx, moduleID); err != nil {
 		return nil, err
 	}
@@ -172,7 +172,7 @@ func (s *ContentService) GetQuiz(ctx context.Context, moduleID uuid.UUID) (*mode
 	return s.repo.FindQuizByModuleID(ctx, moduleID)
 }
 
-func (s *ContentService) SaveQuiz(ctx context.Context, moduleID uuid.UUID, in models.NewQuiz) (*models.Quiz, error) {
+func (s *Service) SaveQuiz(ctx context.Context, moduleID uuid.UUID, in models.NewQuiz) (*models.Quiz, error) {
 	module, err := s.repo.FindModuleByID(ctx, moduleID)
 	if err != nil {
 		return nil, err
@@ -191,7 +191,7 @@ func (s *ContentService) SaveQuiz(ctx context.Context, moduleID uuid.UUID, in mo
 	return s.repo.SaveQuiz(ctx, in)
 }
 
-func (s *ContentService) validateLesson(ctx context.Context, in LessonInput) error {
+func (s *Service) validateLesson(ctx context.Context, in LessonInput) error {
 	if strings.TrimSpace(in.Title) == "" {
 		return domain.ErrInvalidLesson
 	}
@@ -217,7 +217,7 @@ func (s *ContentService) validateLesson(ctx context.Context, in LessonInput) err
 	return nil
 }
 
-func (s *ContentService) validateQuiz(ctx context.Context, moduleID uuid.UUID, in models.NewQuiz) error {
+func (s *Service) validateQuiz(ctx context.Context, moduleID uuid.UUID, in models.NewQuiz) error {
 	if strings.TrimSpace(in.Title) == "" {
 		return domain.ErrInvalidQuiz
 	}

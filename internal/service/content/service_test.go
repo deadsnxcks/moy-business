@@ -1,4 +1,4 @@
-package service
+package content
 
 import (
 	"context"
@@ -172,7 +172,7 @@ func contentFixture() (*fakeContentRepo, *fakeFileRepo, uuid.UUID, uuid.UUID) {
 
 func TestCreateLessonRejectsEmptyArticle(t *testing.T) {
 	repo, files, moduleID, _ := contentFixture()
-	svc := NewContentService(repo, files)
+	svc := New(repo, files)
 
 	empty := "   "
 	_, err := svc.CreateLesson(context.Background(), moduleID, LessonInput{
@@ -187,7 +187,7 @@ func TestCreateLessonRejectsEmptyArticle(t *testing.T) {
 
 func TestCreateLessonPDFRequiresPDFFile(t *testing.T) {
 	repo, files, moduleID, _ := contentFixture()
-	svc := NewContentService(repo, files)
+	svc := New(repo, files)
 
 	fileID := uuid.New()
 	files.files[fileID] = models.File{ID: fileID, MimeType: "image/png"}
@@ -204,7 +204,7 @@ func TestCreateLessonPDFRequiresPDFFile(t *testing.T) {
 
 func TestCreateLessonArticle(t *testing.T) {
 	repo, files, moduleID, _ := contentFixture()
-	svc := NewContentService(repo, files)
+	svc := New(repo, files)
 
 	content := "# История"
 	lesson, err := svc.CreateLesson(context.Background(), moduleID, LessonInput{
@@ -223,7 +223,7 @@ func TestCreateLessonArticle(t *testing.T) {
 
 func TestSaveQuizRejectsOfficeModule(t *testing.T) {
 	repo, files, _, officeID := contentFixture()
-	svc := NewContentService(repo, files)
+	svc := New(repo, files)
 
 	_, err := svc.SaveQuiz(context.Background(), officeID, validQuiz())
 	if !errors.Is(err, domain.ErrInvalidQuiz) {
@@ -233,7 +233,7 @@ func TestSaveQuizRejectsOfficeModule(t *testing.T) {
 
 func TestSaveQuizRejectsEmptyQuestions(t *testing.T) {
 	repo, files, moduleID, _ := contentFixture()
-	svc := NewContentService(repo, files)
+	svc := New(repo, files)
 
 	quiz := validQuiz()
 	quiz.Questions = nil
@@ -246,7 +246,7 @@ func TestSaveQuizRejectsEmptyQuestions(t *testing.T) {
 
 func TestSaveQuizRejectsTwoCorrectOptions(t *testing.T) {
 	repo, files, moduleID, _ := contentFixture()
-	svc := NewContentService(repo, files)
+	svc := New(repo, files)
 
 	quiz := validQuiz()
 	quiz.Questions[0].Options[1].IsCorrect = true
@@ -259,7 +259,7 @@ func TestSaveQuizRejectsTwoCorrectOptions(t *testing.T) {
 
 func TestSaveQuizRejectsInvalidPassingScore(t *testing.T) {
 	repo, files, moduleID, _ := contentFixture()
-	svc := NewContentService(repo, files)
+	svc := New(repo, files)
 
 	quiz := validQuiz()
 	quiz.PassingScore = 0
@@ -272,7 +272,7 @@ func TestSaveQuizRejectsInvalidPassingScore(t *testing.T) {
 
 func TestSaveQuizRejectsLessonFromAnotherModule(t *testing.T) {
 	repo, files, moduleID, _ := contentFixture()
-	svc := NewContentService(repo, files)
+	svc := New(repo, files)
 
 	otherModuleID := uuid.New()
 	lessonID := uuid.New()
@@ -289,7 +289,7 @@ func TestSaveQuizRejectsLessonFromAnotherModule(t *testing.T) {
 
 func TestSaveQuizValid(t *testing.T) {
 	repo, files, moduleID, _ := contentFixture()
-	svc := NewContentService(repo, files)
+	svc := New(repo, files)
 
 	lessonID := uuid.New()
 	repo.lessons[lessonID] = models.Lesson{ID: lessonID, ModuleID: moduleID}
@@ -309,7 +309,7 @@ func TestSaveQuizValid(t *testing.T) {
 
 func TestReorderRejectsIncompleteList(t *testing.T) {
 	repo, files, moduleID, _ := contentFixture()
-	svc := NewContentService(repo, files)
+	svc := New(repo, files)
 
 	first := uuid.New()
 	second := uuid.New()
@@ -323,7 +323,7 @@ func TestReorderRejectsIncompleteList(t *testing.T) {
 
 func TestReorderRejectsDuplicates(t *testing.T) {
 	repo, files, moduleID, _ := contentFixture()
-	svc := NewContentService(repo, files)
+	svc := New(repo, files)
 
 	first := uuid.New()
 	second := uuid.New()
@@ -337,7 +337,7 @@ func TestReorderRejectsDuplicates(t *testing.T) {
 
 func TestReorderValid(t *testing.T) {
 	repo, files, moduleID, _ := contentFixture()
-	svc := NewContentService(repo, files)
+	svc := New(repo, files)
 
 	first := uuid.New()
 	second := uuid.New()

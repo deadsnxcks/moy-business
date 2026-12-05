@@ -1,4 +1,4 @@
-package httpapi
+package middleware
 
 import (
 	"context"
@@ -8,6 +8,7 @@ import (
 
 	"moy-business/internal/domain"
 	"moy-business/internal/domain/models"
+	"moy-business/internal/handlers/httpx"
 )
 
 const authContextKey = "auth_context"
@@ -20,14 +21,14 @@ func RequireAuth(svc Authenticator, scopes ...models.Scope) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		authCtx, err := svc.Authenticate(c.Request.Context(), bearerToken(c))
 		if err != nil {
-			respondError(c, err)
+			httpx.RespondError(c, err)
 			c.Abort()
 
 			return
 		}
 
 		if len(scopes) > 0 && !hasScope(authCtx.Scope, scopes) {
-			respondError(c, domain.ErrForbidden)
+			httpx.RespondError(c, domain.ErrForbidden)
 			c.Abort()
 
 			return
@@ -42,14 +43,14 @@ func RequireRole(role models.Role) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		authCtx, ok := AuthContext(c)
 		if !ok {
-			respondError(c, domain.ErrUnauthorized)
+			httpx.RespondError(c, domain.ErrUnauthorized)
 			c.Abort()
 
 			return
 		}
 
 		if authCtx.User.Role != role {
-			respondError(c, domain.ErrForbidden)
+			httpx.RespondError(c, domain.ErrForbidden)
 			c.Abort()
 
 			return

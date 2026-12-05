@@ -1,4 +1,4 @@
-package httpapi
+package health
 
 import (
 	"context"
@@ -12,15 +12,15 @@ type Pinger interface {
 	Ping(ctx context.Context) error
 }
 
-type HealthHandler struct {
+type Handler struct {
 	pinger Pinger
 }
 
-func NewHealthHandler(p Pinger) *HealthHandler {
-	return &HealthHandler{pinger: p}
+func New(p Pinger) *Handler {
+	return &Handler{pinger: p}
 }
 
-func (h *HealthHandler) Health(c *gin.Context) {
+func (h *Handler) Health(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
 	defer cancel()
 
