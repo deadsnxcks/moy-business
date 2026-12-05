@@ -53,6 +53,8 @@ func errorStatus(err error) (int, string, string) {
 		return http.StatusUnauthorized, "UNAUTHORIZED", "Требуется авторизация"
 	case errors.Is(err, domain.ErrForbidden):
 		return http.StatusForbidden, "FORBIDDEN", "Действие запрещено"
+	case errors.Is(err, domain.ErrInvalidPosition):
+		return http.StatusUnprocessableEntity, "VALIDATION_ERROR", "Должность не найдена или не настроена"
 	case errors.Is(err, domain.ErrNotFound):
 		return http.StatusNotFound, "NOT_FOUND", "Ресурс не найден"
 	default:

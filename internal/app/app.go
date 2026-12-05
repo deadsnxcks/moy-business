@@ -33,7 +33,13 @@ func New(ctx context.Context, log *slog.Logger, cfg *config.Config) (*App, error
 
 	health := httpapi.NewHealthHandler(db)
 	authSvc := service.NewAuthService(log, db, cfg.Auth.SessionTTL)
-	router := httpapi.NewRouter(cfg, log, health, authSvc)
+	employeeSvc := service.NewEmployeeService(
+		log,
+		db,
+		cfg.App.FrontendBaseURL,
+		cfg.App.InvitationTTL,
+	)
+	router := httpapi.NewRouter(cfg, log, health, authSvc, employeeSvc)
 
 	httpServer := httpserver.New(
 		log,

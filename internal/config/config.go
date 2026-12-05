@@ -62,7 +62,7 @@ type AuthConfig struct {
 
 type FilesConfig struct {
 	StorageDir    string `env:"FILE_STORAGE_DIR" env-default:"./data/files"`
-	MaxPDFBytes   int64  `env:"FILE_MAX_PDF_BYTES" env-default:"10485760"`
+	MaxPDFBytes   int64  `env:"FILE_MAX_PDF_BYTES" env-default:"20971520"`
 	MaxImageBytes int64  `env:"FILE_MAX_IMAGE_BYTES" env-default:"5242880"`
 }
 

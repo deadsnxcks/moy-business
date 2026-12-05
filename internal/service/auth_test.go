@@ -13,6 +13,7 @@ import (
 
 	"moy-business/internal/domain"
 	"moy-business/internal/domain/models"
+	"moy-business/pkg/token"
 )
 
 type fakeRepo struct {
@@ -213,7 +214,7 @@ func TestInvitationLoginSuccess(t *testing.T) {
 		UserID:    user.ID,
 		ExpiresAt: time.Now().Add(time.Hour),
 	}
-	repo.invitations[hashToken(raw)] = invitation
+	repo.invitations[token.Hash(raw)] = invitation
 
 	svc := newTestService(repo)
 
@@ -235,7 +236,7 @@ func TestInvitationLoginExpired(t *testing.T) {
 	user := addUser(t, repo, "secret")
 
 	raw := "invitation-token"
-	repo.invitations[hashToken(raw)] = models.Invitation{
+	repo.invitations[token.Hash(raw)] = models.Invitation{
 		ID:        uuid.New(),
 		UserID:    user.ID,
 		ExpiresAt: time.Now().Add(-time.Minute),
@@ -255,7 +256,7 @@ func TestInvitationLoginUsed(t *testing.T) {
 
 	now := time.Now()
 	raw := "invitation-token"
-	repo.invitations[hashToken(raw)] = models.Invitation{
+	repo.invitations[token.Hash(raw)] = models.Invitation{
 		ID:        uuid.New(),
 		UserID:    user.ID,
 		ExpiresAt: time.Now().Add(time.Hour),
@@ -318,7 +319,7 @@ func TestAuthenticateExpired(t *testing.T) {
 	user := addUser(t, repo, "secret")
 
 	raw := "session-token"
-	repo.sessions[hashToken(raw)] = models.Session{
+	repo.sessions[token.Hash(raw)] = models.Session{
 		ID:        uuid.New(),
 		UserID:    user.ID,
 		Scope:     models.ScopeFull,

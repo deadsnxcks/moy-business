@@ -2,10 +2,6 @@ package service
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/hex"
 	"errors"
 	"log/slog"
 	"strings"
@@ -16,6 +12,7 @@ import (
 
 	"moy-business/internal/domain"
 	"moy-business/internal/domain/models"
+	"moy-business/pkg/token"
 )
 
 type Repository interface {
@@ -73,13 +70,13 @@ func (s *AuthService) Login(ctx context.Context, email, password string) (AuthRe
 	return s.issue(ctx, user, models.ScopeFull, nil)
 }
 
-func (s *AuthService) InvitationLogin(ctx context.Context, token string) (AuthResult, error) {
-	token = strings.TrimSpace(token)
-	if token == "" {
+func (s *AuthService) InvitationLogin(ctx context.Context, raw string) (AuthResult, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
 		return AuthResult{}, domain.ErrInvitationInvalid
 	}
 
-	invitation, err := s.repo.FindInvitationByTokenHash(ctx, hashToken(token))
+	invitation, err := s.repo.FindInvitationByTokenHash(ctx, token.Hash(raw))
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
 			return AuthResult{}, domain.ErrInvitationInvalid
@@ -100,13 +97,13 @@ func (s *AuthService) InvitationLogin(ctx context.Context, token string) (AuthRe
 	return s.issue(ctx, user, models.ScopePreOnboarding, &invitation.ID)
 }
 
-func (s *AuthService) Authenticate(ctx context.Context, token string) (models.AuthContext, error) {
-	token = strings.TrimSpace(token)
-	if token == "" {
+func (s *AuthService) Authenticate(ctx context.Context, raw string) (models.AuthContext, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
 		return models.AuthContext{}, domain.ErrUnauthorized
 	}
 
-	session, err := s.repo.FindSessionByTokenHash(ctx, hashToken(token))
+	session, err := s.repo.FindSessionByTokenHash(ctx, token.Hash(raw))
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
 			return models.AuthContext{}, domain.ErrUnauthorized
@@ -150,7 +147,7 @@ func (s *AuthService) issue(
 	scope models.Scope,
 	invitationID *uuid.UUID,
 ) (AuthResult, error) {
-	raw, hash, err := generateToken()
+	raw, hash, err := token.Generate()
 	if err != nil {
 		return AuthResult{}, err
 	}
@@ -192,21 +189,4 @@ func (s *AuthService) enrollment(ctx context.Context, user models.User) *models.
 	}
 
 	return &enrollment
-}
-
-func generateToken() (string, string, error) {
-	b := make([]byte, 32)
-	if _, err := rand.Read(b); err != nil {
-		return "", "", err
-	}
-
-	raw := base64.RawURLEncoding.EncodeToString(b)
-
-	return raw, hashToken(raw), nil
-}
-
-func hashToken(raw string) string {
-	sum := sha256.Sum256([]byte(raw))
-
-	return hex.EncodeToString(sum[:])
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"moy-business/internal/config"
+	"moy-business/internal/domain/models"
 	"moy-business/pkg/logger/sl"
 )
 
@@ -17,6 +18,7 @@ func NewRouter(
 	log *slog.Logger,
 	health *HealthHandler,
 	authSvc AuthService,
+	employeeSvc EmployeeService,
 ) *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
 
@@ -28,6 +30,7 @@ func NewRouter(
 	r.GET("/health", health.Health)
 
 	auth := NewAuthHandler(authSvc)
+	employees := NewEmployeeHandler(employeeSvc)
 
 	v1 := r.Group("/api/v1")
 	{
@@ -43,6 +46,14 @@ func NewRouter(
 		{
 			authorized.GET("/auth/me", auth.Me)
 			authorized.POST("/auth/logout", auth.Logout)
+		}
+
+		admin := v1.Group("")
+		admin.Use(RequireAuth(authSvc), RequireRole(models.RoleAdmin))
+		{
+			admin.GET("/positions", employees.ListPositions)
+			admin.GET("/admin/employees", employees.List)
+			admin.POST("/admin/employees", employees.Create)
 		}
 	}
 
