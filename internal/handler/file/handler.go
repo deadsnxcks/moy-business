@@ -11,8 +11,8 @@ import (
 
 	"moy-business/internal/domain"
 	"moy-business/internal/domain/models"
-	"moy-business/internal/handlers/httpx"
-	"moy-business/internal/handlers/middleware"
+	"moy-business/internal/handler/httpx"
+	"moy-business/internal/handler/middleware"
 )
 
 type Service interface {

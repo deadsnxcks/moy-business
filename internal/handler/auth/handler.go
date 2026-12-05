@@ -10,9 +10,9 @@ import (
 
 	"moy-business/internal/domain"
 	"moy-business/internal/domain/models"
-	"moy-business/internal/handlers/dto"
-	"moy-business/internal/handlers/httpx"
-	"moy-business/internal/handlers/middleware"
+	"moy-business/internal/handler/dto"
+	"moy-business/internal/handler/httpx"
+	"moy-business/internal/handler/middleware"
 	authsvc "moy-business/internal/service/auth"
 )
 

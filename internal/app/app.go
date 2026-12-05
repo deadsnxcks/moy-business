@@ -8,12 +8,13 @@ import (
 
 	httpserver "moy-business/internal/app/http-server"
 	"moy-business/internal/config"
-	"moy-business/internal/handlers/router"
+	"moy-business/internal/handler/router"
 	"moy-business/internal/repository/postgres"
 	authsvc "moy-business/internal/service/auth"
 	"moy-business/internal/service/content"
 	"moy-business/internal/service/employee"
 	"moy-business/internal/service/file"
+	"moy-business/internal/service/learning"
 )
 
 type App struct {
@@ -41,11 +42,12 @@ func New(ctx context.Context, log *slog.Logger, cfg *config.Config) (*App, error
 		MaxPDFBytes:   cfg.Files.MaxPDFBytes,
 		MaxImageBytes: cfg.Files.MaxImageBytes,
 	})
+	learningService := learning.New(db, cfg.App.CorporateEmailDomain)
 
 	httpServer := httpserver.New(
 		log,
 		cfg.HTTP.Port,
-		router.New(cfg, log, db, authService, employeeService, contentService, fileService),
+		router.New(cfg, log, db, authService, employeeService, contentService, fileService, learningService),
 		cfg.HTTP.ReadTimeout,
 		cfg.HTTP.WriteTimeout,
 	)

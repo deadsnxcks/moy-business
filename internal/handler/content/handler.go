@@ -9,7 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"moy-business/internal/domain/models"
-	"moy-business/internal/handlers/httpx"
+	"moy-business/internal/handler/httpx"
 	contentsvc "moy-business/internal/service/content"
 )
 

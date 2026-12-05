@@ -8,7 +8,7 @@ import (
 
 	"moy-business/internal/domain"
 	"moy-business/internal/domain/models"
-	"moy-business/internal/handlers/httpx"
+	"moy-business/internal/handler/httpx"
 )
 
 const authContextKey = "auth_context"

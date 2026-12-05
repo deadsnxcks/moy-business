@@ -59,6 +59,20 @@ func errorStatus(err error) (int, string, string) {
 		return http.StatusUnprocessableEntity, "VALIDATION_ERROR", "Некорректный урок"
 	case errors.Is(err, domain.ErrInvalidQuiz):
 		return http.StatusUnprocessableEntity, "INVALID_QUIZ", "Некорректный тест"
+	case errors.Is(err, domain.ErrModuleLocked):
+		return http.StatusForbidden, "MODULE_LOCKED", "Сначала завершите предыдущий этап"
+	case errors.Is(err, domain.ErrLessonRequiresAcknowledgement):
+		return http.StatusConflict, "LESSON_REQUIRES_ACKNOWLEDGEMENT", "Документ нужно подтвердить"
+	case errors.Is(err, domain.ErrDocumentNotAccepted):
+		return http.StatusUnprocessableEntity, "VALIDATION_ERROR", "Документ не подтверждён"
+	case errors.Is(err, domain.ErrDocumentVersionChanged):
+		return http.StatusConflict, "DOCUMENT_VERSION_CHANGED", "Версия документа изменилась"
+	case errors.Is(err, domain.ErrAccessGateFailed):
+		return http.StatusForbidden, "ACCESS_GATE_FAILED", "Условия выдачи аккаунта не выполнены"
+	case errors.Is(err, domain.ErrAccountAlreadyIssued):
+		return http.StatusConflict, "ACCOUNT_ALREADY_ISSUED", "Аккаунт уже выдан"
+	case errors.Is(err, domain.ErrEmailTaken):
+		return http.StatusConflict, "EMAIL_TAKEN", "Не удалось сгенерировать почту"
 	case errors.Is(err, domain.ErrUnsupportedFileType):
 		return http.StatusUnsupportedMediaType, "UNSUPPORTED_FILE_TYPE", "Неподдерживаемый тип файла"
 	case errors.Is(err, domain.ErrFileTooLarge):

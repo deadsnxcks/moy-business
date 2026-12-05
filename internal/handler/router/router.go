@@ -10,16 +10,19 @@ import (
 
 	"moy-business/internal/config"
 	"moy-business/internal/domain/models"
-	authhandler "moy-business/internal/handlers/auth"
-	contenthandler "moy-business/internal/handlers/content"
-	employeehandler "moy-business/internal/handlers/employee"
-	filehandler "moy-business/internal/handlers/file"
-	"moy-business/internal/handlers/health"
-	"moy-business/internal/handlers/middleware"
+	authhandler "moy-business/internal/handler/auth"
+	contenthandler "moy-business/internal/handler/content"
+	employeehandler "moy-business/internal/handler/employee"
+	filehandler "moy-business/internal/handler/file"
+	"moy-business/internal/handler/health"
+	learninghandler "moy-business/internal/handler/learning"
+	"moy-business/internal/handler/middleware"
+	onboardinghandler "moy-business/internal/handler/onboarding"
 	authsvc "moy-business/internal/service/auth"
 	contentsvc "moy-business/internal/service/content"
 	employeesvc "moy-business/internal/service/employee"
 	filesvc "moy-business/internal/service/file"
+	learningsvc "moy-business/internal/service/learning"
 	"moy-business/pkg/logger/sl"
 )
 
@@ -31,6 +34,7 @@ func New(
 	employeeSvc *employeesvc.Service,
 	contentSvc *contentsvc.Service,
 	fileSvc *filesvc.Service,
+	learningSvc *learningsvc.Service,
 ) *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
 
@@ -44,6 +48,8 @@ func New(
 	employeeHandler := employeehandler.New(employeeSvc)
 	contentHandler := contenthandler.New(contentSvc)
 	fileHandler := filehandler.New(fileSvc)
+	learningHandler := learninghandler.New(learningSvc)
+	onboardingHandler := onboardinghandler.New(learningSvc)
 
 	r.GET("/health", healthHandler.Health)
 
@@ -62,6 +68,19 @@ func New(
 			authorized.GET("/auth/me", authHandler.Me)
 			authorized.POST("/auth/logout", authHandler.Logout)
 			authorized.GET("/files/:id", fileHandler.Get)
+		}
+
+		employee := v1.Group("")
+		employee.Use(middleware.RequireAuth(authSvc), middleware.RequireRole(models.RoleEmployee))
+		{
+			employee.GET("/learning/route", learningHandler.Route)
+			employee.GET("/learning/progress", learningHandler.Progress)
+			employee.GET("/learning/lessons/:id", learningHandler.Lesson)
+			employee.POST("/learning/lessons/:id/complete", learningHandler.Complete)
+			employee.POST("/learning/lessons/:id/acknowledge", learningHandler.Acknowledge)
+			employee.GET("/contacts", learningHandler.Contacts)
+			employee.GET("/onboarding/access", onboardingHandler.Access)
+			employee.POST("/onboarding/credentials", onboardingHandler.Credentials)
 		}
 
 		admin := v1.Group("")

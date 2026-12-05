@@ -10,8 +10,8 @@ import (
 
 	"moy-business/internal/domain"
 	"moy-business/internal/domain/models"
-	"moy-business/internal/handlers/dto"
-	"moy-business/internal/handlers/httpx"
+	"moy-business/internal/handler/dto"
+	"moy-business/internal/handler/httpx"
 	employeesvc "moy-business/internal/service/employee"
 )
 
