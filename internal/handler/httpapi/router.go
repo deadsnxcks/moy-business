@@ -19,6 +19,8 @@ func NewRouter(
 	health *HealthHandler,
 	authSvc AuthService,
 	employeeSvc EmployeeService,
+	contentSvc ContentService,
+	fileSvc FileService,
 ) *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
 
@@ -31,6 +33,8 @@ func NewRouter(
 
 	auth := NewAuthHandler(authSvc)
 	employees := NewEmployeeHandler(employeeSvc)
+	content := NewContentHandler(contentSvc)
+	files := NewFileHandler(fileSvc)
 
 	v1 := r.Group("/api/v1")
 	{
@@ -46,6 +50,7 @@ func NewRouter(
 		{
 			authorized.GET("/auth/me", auth.Me)
 			authorized.POST("/auth/logout", auth.Logout)
+			authorized.GET("/files/:id", files.Get)
 		}
 
 		admin := v1.Group("")
@@ -54,6 +59,16 @@ func NewRouter(
 			admin.GET("/positions", employees.ListPositions)
 			admin.GET("/admin/employees", employees.List)
 			admin.POST("/admin/employees", employees.Create)
+
+			admin.GET("/admin/modules", content.ListModules)
+			admin.GET("/admin/modules/:id", content.GetModule)
+			admin.POST("/admin/modules/:id/lessons", content.CreateLesson)
+			admin.PATCH("/admin/modules/:id/lessons/order", content.ReorderLessons)
+			admin.PATCH("/admin/lessons/:id", content.UpdateLesson)
+			admin.DELETE("/admin/lessons/:id", content.DeleteLesson)
+			admin.GET("/admin/modules/:id/quiz", content.GetQuiz)
+			admin.PUT("/admin/modules/:id/quiz", content.SaveQuiz)
+			admin.POST("/admin/files", files.Upload)
 		}
 	}
 

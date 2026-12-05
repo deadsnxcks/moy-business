@@ -39,7 +39,12 @@ func New(ctx context.Context, log *slog.Logger, cfg *config.Config) (*App, error
 		cfg.App.FrontendBaseURL,
 		cfg.App.InvitationTTL,
 	)
-	router := httpapi.NewRouter(cfg, log, health, authSvc, employeeSvc)
+	contentSvc := service.NewContentService(db, db)
+	fileSvc := service.NewFileService(db, cfg.Files.StorageDir, service.FileLimits{
+		MaxPDFBytes:   cfg.Files.MaxPDFBytes,
+		MaxImageBytes: cfg.Files.MaxImageBytes,
+	})
+	router := httpapi.NewRouter(cfg, log, health, authSvc, employeeSvc, contentSvc, fileSvc)
 
 	httpServer := httpserver.New(
 		log,

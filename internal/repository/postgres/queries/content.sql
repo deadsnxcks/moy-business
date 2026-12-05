@@ -1,0 +1,156 @@
+-- name: ListModules :many
+SELECT m.id, m.route_id, m.code, m.title, m.description, m.sort_order,
+       m.is_pre_onboarding, m.requires_quiz,
+       (SELECT count(*) FROM lessons l WHERE l.module_id = m.id AND l.deleted_at IS NULL) AS lesson_count,
+       q.id AS quiz_id
+FROM modules m
+LEFT JOIN quizzes q ON q.module_id = m.id
+ORDER BY m.sort_order;
+
+-- name: FindModuleByID :one
+SELECT m.id, m.route_id, m.code, m.title, m.description, m.sort_order,
+       m.is_pre_onboarding, m.requires_quiz,
+       (SELECT count(*) FROM lessons l WHERE l.module_id = m.id AND l.deleted_at IS NULL) AS lesson_count,
+       q.id AS quiz_id
+FROM modules m
+LEFT JOIN quizzes q ON q.module_id = m.id
+WHERE m.id = $1;
+
+-- name: ListLessonsByModule :many
+SELECT id, module_id, title, type, content, file_id, sort_order,
+       requires_acknowledgement, version, index_status, index_error, updated_at
+FROM lessons
+WHERE module_id = $1 AND deleted_at IS NULL
+ORDER BY sort_order;
+
+-- name: ListLessonImages :many
+SELECT file_id
+FROM lesson_images
+WHERE lesson_id = $1 AND version = $2
+ORDER BY file_id;
+
+-- name: CreateLesson :one
+INSERT INTO lessons (module_id, title, type, content, file_id, sort_order, requires_acknowledgement, version)
+VALUES ($1, $2, $3, $4, $5, $6, $7, 1)
+RETURNING id, module_id, title, type, content, file_id, sort_order,
+          requires_acknowledgement, version, index_status, index_error, updated_at;
+
+-- name: UpdateLesson :one
+UPDATE lessons
+SET title = $2,
+    type = $3,
+    content = $4,
+    file_id = $5,
+    requires_acknowledgement = $6,
+    version = version + 1,
+    index_status = 'PENDING',
+    index_error = NULL,
+    updated_at = now()
+WHERE id = $1 AND deleted_at IS NULL
+RETURNING id, module_id, title, type, content, file_id, sort_order,
+          requires_acknowledgement, version, index_status, index_error, updated_at;
+
+-- name: SoftDeleteLesson :exec
+UPDATE lessons
+SET deleted_at = now(), updated_at = now()
+WHERE id = $1 AND deleted_at IS NULL;
+
+-- name: FindLessonByID :one
+SELECT id, module_id, title, type, content, file_id, sort_order,
+       requires_acknowledgement, version, index_status, index_error, updated_at
+FROM lessons
+WHERE id = $1 AND deleted_at IS NULL;
+
+-- name: NextLessonSortOrder :one
+SELECT COALESCE(MAX(sort_order), 0) + 1
+FROM lessons
+WHERE module_id = $1 AND deleted_at IS NULL;
+
+-- name: ListActiveLessonIDs :many
+SELECT id
+FROM lessons
+WHERE module_id = $1 AND deleted_at IS NULL
+ORDER BY sort_order;
+
+-- name: ShiftLessonOrder :exec
+UPDATE lessons
+SET sort_order = sort_order + 10000
+WHERE module_id = $1 AND deleted_at IS NULL;
+
+-- name: SetLessonOrder :exec
+UPDATE lessons
+SET sort_order = $2
+WHERE id = $1;
+
+-- name: CreateLessonVersion :exec
+INSERT INTO lesson_versions (lesson_id, version, title, content, file_id)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (lesson_id, version) DO NOTHING;
+
+-- name: DeleteLessonImages :exec
+DELETE FROM lesson_images
+WHERE lesson_id = $1 AND version = $2;
+
+-- name: CreateLessonImage :exec
+INSERT INTO lesson_images (lesson_id, version, file_id)
+VALUES ($1, $2, $3)
+ON CONFLICT DO NOTHING;
+
+-- name: FindQuizByModuleID :one
+SELECT id, module_id, title, passing_score, version
+FROM quizzes
+WHERE module_id = $1;
+
+-- name: ListQuestionsByQuizID :many
+SELECT id, quiz_id, text, explanation, lesson_id, sort_order
+FROM questions
+WHERE quiz_id = $1
+ORDER BY sort_order;
+
+-- name: ListOptionsByQuestionID :many
+SELECT id, question_id, text, is_correct, sort_order
+FROM question_options
+WHERE question_id = $1
+ORDER BY sort_order;
+
+-- name: CreateQuiz :one
+INSERT INTO quizzes (module_id, title, passing_score, version)
+VALUES ($1, $2, $3, 1)
+RETURNING id, module_id, title, passing_score, version;
+
+-- name: UpdateQuiz :one
+UPDATE quizzes
+SET title = $2,
+    passing_score = $3,
+    version = version + 1,
+    updated_at = now()
+WHERE module_id = $1
+RETURNING id, module_id, title, passing_score, version;
+
+-- name: DeleteQuestionOptionsByQuizID :exec
+DELETE FROM question_options
+WHERE question_id IN (SELECT id FROM questions WHERE quiz_id = $1);
+
+-- name: DeleteQuestionsByQuizID :exec
+DELETE FROM questions
+WHERE quiz_id = $1;
+
+-- name: CreateQuestion :one
+INSERT INTO questions (quiz_id, text, explanation, lesson_id, sort_order)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING id;
+
+-- name: CreateQuestionOption :one
+INSERT INTO question_options (question_id, text, is_correct, sort_order)
+VALUES ($1, $2, $3, $4)
+RETURNING id;
+
+-- name: CountQuestionsByQuizID :one
+SELECT count(*)
+FROM questions
+WHERE quiz_id = $1;
+
+-- name: CountActiveLessonsByModule :one
+SELECT count(*)
+FROM lessons
+WHERE module_id = $1 AND deleted_at IS NULL;

@@ -1,0 +1,487 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"moy-business/internal/domain/models"
+	"moy-business/internal/repository/postgres/sqlcgen"
+)
+
+func (r *Repository) ListModules(ctx context.Context) ([]models.Module, error) {
+	rows, err := r.queries.ListModules(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	modules := make([]models.Module, 0, len(rows))
+	for _, row := range rows {
+		modules = append(modules, models.Module{
+			ID:              row.ID,
+			RouteID:         row.RouteID,
+			Code:            row.Code,
+			Title:           row.Title,
+			Description:     row.Description,
+			SortOrder:       int(row.SortOrder),
+			IsPreOnboarding: row.IsPreOnboarding,
+			RequiresQuiz:    row.RequiresQuiz,
+			LessonCount:     int(row.LessonCount),
+			QuizID:          row.QuizID,
+		})
+	}
+
+	return modules, nil
+}
+
+func (r *Repository) FindModuleByID(ctx context.Context, id uuid.UUID) (models.Module, error) {
+	row, err := r.queries.FindModuleByID(ctx, id)
+	if err != nil {
+		return models.Module{}, mapErr(err)
+	}
+
+	return models.Module{
+		ID:              row.ID,
+		RouteID:         row.RouteID,
+		Code:            row.Code,
+		Title:           row.Title,
+		Description:     row.Description,
+		SortOrder:       int(row.SortOrder),
+		IsPreOnboarding: row.IsPreOnboarding,
+		RequiresQuiz:    row.RequiresQuiz,
+		LessonCount:     int(row.LessonCount),
+		QuizID:          row.QuizID,
+	}, nil
+}
+
+func (r *Repository) ListLessonsByModule(ctx context.Context, moduleID uuid.UUID) ([]models.Lesson, error) {
+	rows, err := r.queries.ListLessonsByModule(ctx, moduleID)
+	if err != nil {
+		return nil, err
+	}
+
+	lessons := make([]models.Lesson, 0, len(rows))
+	for _, row := range rows {
+		images, err := r.queries.ListLessonImages(ctx, sqlcgen.ListLessonImagesParams{
+			LessonID: row.ID,
+			Version:  row.Version,
+		})
+		if err != nil {
+			return nil, err
+		}
+
+		lessons = append(lessons, models.Lesson{
+			ID:                      row.ID,
+			ModuleID:                row.ModuleID,
+			Title:                   row.Title,
+			Type:                    models.LessonType(row.Type),
+			Content:                 row.Content,
+			FileID:                  row.FileID,
+			ImageIDs:                images,
+			SortOrder:               int(row.SortOrder),
+			RequiresAcknowledgement: row.RequiresAcknowledgement,
+			Version:                 int(row.Version),
+			IndexStatus:             models.IndexStatus(row.IndexStatus),
+			IndexError:              row.IndexError,
+			UpdatedAt:               row.UpdatedAt,
+		})
+	}
+
+	return lessons, nil
+}
+
+func (r *Repository) FindLessonByID(ctx context.Context, id uuid.UUID) (models.Lesson, error) {
+	row, err := r.queries.FindLessonByID(ctx, id)
+	if err != nil {
+		return models.Lesson{}, mapErr(err)
+	}
+
+	images, err := r.queries.ListLessonImages(ctx, sqlcgen.ListLessonImagesParams{
+		LessonID: row.ID,
+		Version:  row.Version,
+	})
+	if err != nil {
+		return models.Lesson{}, err
+	}
+
+	return models.Lesson{
+		ID:                      row.ID,
+		ModuleID:                row.ModuleID,
+		Title:                   row.Title,
+		Type:                    models.LessonType(row.Type),
+		Content:                 row.Content,
+		FileID:                  row.FileID,
+		ImageIDs:                images,
+		SortOrder:               int(row.SortOrder),
+		RequiresAcknowledgement: row.RequiresAcknowledgement,
+		Version:                 int(row.Version),
+		IndexStatus:             models.IndexStatus(row.IndexStatus),
+		IndexError:              row.IndexError,
+		UpdatedAt:               row.UpdatedAt,
+	}, nil
+}
+
+func (r *Repository) CreateLesson(ctx context.Context, in models.NewLesson) (models.Lesson, error) {
+	const op = "repository.postgres.CreateLesson"
+
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return models.Lesson{}, fmt.Errorf("%s: begin: %w", op, err)
+	}
+	defer tx.Rollback(ctx)
+
+	q := r.queries.WithTx(tx)
+
+	order, err := q.NextLessonSortOrder(ctx, in.ModuleID)
+	if err != nil {
+		return models.Lesson{}, fmt.Errorf("%s: next order: %w", op, err)
+	}
+
+	created, err := q.CreateLesson(ctx, sqlcgen.CreateLessonParams{
+		ModuleID:                in.ModuleID,
+		Title:                   in.Title,
+		Type:                    string(in.Type),
+		Content:                 in.Content,
+		FileID:                  in.FileID,
+		SortOrder:               int32(order),
+		RequiresAcknowledgement: in.RequiresAcknowledgement,
+	})
+	if err != nil {
+		return models.Lesson{}, fmt.Errorf("%s: create lesson: %w", op, err)
+	}
+
+	row, err := q.FindLessonByID(ctx, created.ID)
+	if err != nil {
+		return models.Lesson{}, fmt.Errorf("%s: load lesson: %w", op, err)
+	}
+
+	if err := q.CreateLessonVersion(ctx, sqlcgen.CreateLessonVersionParams{
+		LessonID: row.ID,
+		Version:  row.Version,
+		Title:    row.Title,
+		Content:  row.Content,
+		FileID:   row.FileID,
+	}); err != nil {
+		return models.Lesson{}, fmt.Errorf("%s: create version: %w", op, err)
+	}
+
+	if err := saveLessonImages(ctx, q, row.ID, row.Version, in.ImageIDs); err != nil {
+		return models.Lesson{}, err
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return models.Lesson{}, fmt.Errorf("%s: commit: %w", op, err)
+	}
+
+	return lessonFromRow(row, in.ImageIDs), nil
+}
+
+func (r *Repository) UpdateLesson(ctx context.Context, id uuid.UUID, in models.NewLesson) (models.Lesson, error) {
+	const op = "repository.postgres.UpdateLesson"
+
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return models.Lesson{}, fmt.Errorf("%s: begin: %w", op, err)
+	}
+	defer tx.Rollback(ctx)
+
+	q := r.queries.WithTx(tx)
+
+	updated, err := q.UpdateLesson(ctx, sqlcgen.UpdateLessonParams{
+		ID:                      id,
+		Title:                   in.Title,
+		Type:                    string(in.Type),
+		Content:                 in.Content,
+		FileID:                  in.FileID,
+		RequiresAcknowledgement: in.RequiresAcknowledgement,
+	})
+	if err != nil {
+		return models.Lesson{}, mapErr(err)
+	}
+
+	row, err := q.FindLessonByID(ctx, updated.ID)
+	if err != nil {
+		return models.Lesson{}, fmt.Errorf("%s: load lesson: %w", op, err)
+	}
+
+	if err := q.CreateLessonVersion(ctx, sqlcgen.CreateLessonVersionParams{
+		LessonID: row.ID,
+		Version:  row.Version,
+		Title:    row.Title,
+		Content:  row.Content,
+		FileID:   row.FileID,
+	}); err != nil {
+		return models.Lesson{}, fmt.Errorf("%s: create version: %w", op, err)
+	}
+
+	if err := saveLessonImages(ctx, q, row.ID, row.Version, in.ImageIDs); err != nil {
+		return models.Lesson{}, err
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return models.Lesson{}, fmt.Errorf("%s: commit: %w", op, err)
+	}
+
+	return lessonFromRow(row, in.ImageIDs), nil
+}
+
+func (r *Repository) SoftDeleteLesson(ctx context.Context, id uuid.UUID) error {
+	return r.queries.SoftDeleteLesson(ctx, id)
+}
+
+func (r *Repository) ListActiveLessonIDs(ctx context.Context, moduleID uuid.UUID) ([]uuid.UUID, error) {
+	return r.queries.ListActiveLessonIDs(ctx, moduleID)
+}
+
+func (r *Repository) ReorderLessons(ctx context.Context, moduleID uuid.UUID, lessonIDs []uuid.UUID) error {
+	const op = "repository.postgres.ReorderLessons"
+
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("%s: begin: %w", op, err)
+	}
+	defer tx.Rollback(ctx)
+
+	q := r.queries.WithTx(tx)
+
+	if err := q.ShiftLessonOrder(ctx, moduleID); err != nil {
+		return fmt.Errorf("%s: shift: %w", op, err)
+	}
+
+	for i, lessonID := range lessonIDs {
+		if err := q.SetLessonOrder(ctx, sqlcgen.SetLessonOrderParams{
+			ID:        lessonID,
+			SortOrder: int32(i + 1),
+		}); err != nil {
+			return fmt.Errorf("%s: set order: %w", op, err)
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("%s: commit: %w", op, err)
+	}
+
+	return nil
+}
+
+func (r *Repository) FindQuizByModuleID(ctx context.Context, moduleID uuid.UUID) (*models.Quiz, error) {
+	quiz, err := r.queries.FindQuizByModuleID(ctx, moduleID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		}
+
+		return nil, err
+	}
+
+	questions, err := r.queries.ListQuestionsByQuizID(ctx, quiz.ID)
+	if err != nil {
+		return nil, err
+	}
+
+	result := &models.Quiz{
+		ID:           quiz.ID,
+		ModuleID:     quiz.ModuleID,
+		Title:        quiz.Title,
+		PassingScore: int(quiz.PassingScore),
+		Version:      int(quiz.Version),
+		Questions:    make([]models.Question, 0, len(questions)),
+	}
+
+	for _, question := range questions {
+		options, err := r.queries.ListOptionsByQuestionID(ctx, question.ID)
+		if err != nil {
+			return nil, err
+		}
+
+		q := models.Question{
+			ID:          question.ID,
+			Text:        question.Text,
+			Explanation: question.Explanation,
+			LessonID:    question.LessonID,
+			SortOrder:   int(question.SortOrder),
+			Options:     make([]models.Option, 0, len(options)),
+		}
+
+		for _, option := range options {
+			q.Options = append(q.Options, models.Option{
+				ID:        option.ID,
+				Text:      option.Text,
+				IsCorrect: option.IsCorrect,
+				SortOrder: int(option.SortOrder),
+			})
+		}
+
+		result.Questions = append(result.Questions, q)
+	}
+
+	return result, nil
+}
+
+func (r *Repository) SaveQuiz(ctx context.Context, in models.NewQuiz) (*models.Quiz, error) {
+	const op = "repository.postgres.SaveQuiz"
+
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("%s: begin: %w", op, err)
+	}
+	defer tx.Rollback(ctx)
+
+	q := r.queries.WithTx(tx)
+
+	var (
+		quizID      uuid.UUID
+		quizTitle   string
+		passing     int32
+		quizVersion int32
+	)
+
+	existing, err := q.FindQuizByModuleID(ctx, in.ModuleID)
+	switch {
+	case err == nil:
+		quizID = existing.ID
+
+		updated, err := q.UpdateQuiz(ctx, sqlcgen.UpdateQuizParams{
+			ModuleID:     in.ModuleID,
+			Title:        in.Title,
+			PassingScore: int32(in.PassingScore),
+		})
+		if err != nil {
+			return nil, fmt.Errorf("%s: update quiz: %w", op, err)
+		}
+
+		quizTitle = updated.Title
+		passing = updated.PassingScore
+		quizVersion = updated.Version
+
+		if err := q.DeleteQuestionOptionsByQuizID(ctx, quizID); err != nil {
+			return nil, fmt.Errorf("%s: delete options: %w", op, err)
+		}
+
+		if err := q.DeleteQuestionsByQuizID(ctx, quizID); err != nil {
+			return nil, fmt.Errorf("%s: delete questions: %w", op, err)
+		}
+	case errors.Is(err, pgx.ErrNoRows):
+		created, err := q.CreateQuiz(ctx, sqlcgen.CreateQuizParams{
+			ModuleID:     in.ModuleID,
+			Title:        in.Title,
+			PassingScore: int32(in.PassingScore),
+		})
+		if err != nil {
+			return nil, fmt.Errorf("%s: create quiz: %w", op, err)
+		}
+
+		quizID = created.ID
+		quizTitle = created.Title
+		passing = created.PassingScore
+		quizVersion = created.Version
+	default:
+		return nil, fmt.Errorf("%s: find quiz: %w", op, err)
+	}
+
+	result := &models.Quiz{
+		ID:           quizID,
+		ModuleID:     in.ModuleID,
+		Title:        quizTitle,
+		PassingScore: int(passing),
+		Version:      int(quizVersion),
+		Questions:    make([]models.Question, 0, len(in.Questions)),
+	}
+
+	for questionIndex, question := range in.Questions {
+		questionID, err := q.CreateQuestion(ctx, sqlcgen.CreateQuestionParams{
+			QuizID:      quizID,
+			Text:        question.Text,
+			Explanation: question.Explanation,
+			LessonID:    question.LessonID,
+			SortOrder:   int32(questionIndex + 1),
+		})
+		if err != nil {
+			return nil, fmt.Errorf("%s: create question: %w", op, err)
+		}
+
+		savedQuestion := models.Question{
+			ID:          questionID,
+			Text:        question.Text,
+			Explanation: question.Explanation,
+			LessonID:    question.LessonID,
+			SortOrder:   questionIndex + 1,
+			Options:     make([]models.Option, 0, len(question.Options)),
+		}
+
+		for optionIndex, option := range question.Options {
+			optionID, err := q.CreateQuestionOption(ctx, sqlcgen.CreateQuestionOptionParams{
+				QuestionID: questionID,
+				Text:       option.Text,
+				IsCorrect:  option.IsCorrect,
+				SortOrder:  int32(optionIndex + 1),
+			})
+			if err != nil {
+				return nil, fmt.Errorf("%s: create option: %w", op, err)
+			}
+
+			savedQuestion.Options = append(savedQuestion.Options, models.Option{
+				ID:        optionID,
+				Text:      option.Text,
+				IsCorrect: option.IsCorrect,
+				SortOrder: optionIndex + 1,
+			})
+		}
+
+		result.Questions = append(result.Questions, savedQuestion)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("%s: commit: %w", op, err)
+	}
+
+	return result, nil
+}
+
+func saveLessonImages(
+	ctx context.Context,
+	q *sqlcgen.Queries,
+	lessonID uuid.UUID,
+	version int32,
+	imageIDs []uuid.UUID,
+) error {
+	if err := q.DeleteLessonImages(ctx, sqlcgen.DeleteLessonImagesParams{
+		LessonID: lessonID,
+		Version:  version,
+	}); err != nil {
+		return err
+	}
+
+	for _, imageID := range imageIDs {
+		if err := q.CreateLessonImage(ctx, sqlcgen.CreateLessonImageParams{
+			LessonID: lessonID,
+			Version:  version,
+			FileID:   imageID,
+		}); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func lessonFromRow(row sqlcgen.FindLessonByIDRow, images []uuid.UUID) models.Lesson {
+	return models.Lesson{
+		ID:                      row.ID,
+		ModuleID:                row.ModuleID,
+		Title:                   row.Title,
+		Type:                    models.LessonType(row.Type),
+		Content:                 row.Content,
+		FileID:                  row.FileID,
+		ImageIDs:                images,
+		SortOrder:               int(row.SortOrder),
+		RequiresAcknowledgement: row.RequiresAcknowledgement,
+		Version:                 int(row.Version),
+		IndexStatus:             models.IndexStatus(row.IndexStatus),
+		IndexError:              row.IndexError,
+		UpdatedAt:               row.UpdatedAt,
+	}
+}
