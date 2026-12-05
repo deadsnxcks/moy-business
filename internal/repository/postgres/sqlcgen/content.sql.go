@@ -343,6 +343,33 @@ func (q *Queries) FindModuleByID(ctx context.Context, id uuid.UUID) (FindModuleB
 	return i, err
 }
 
+const findQuizByID = `-- name: FindQuizByID :one
+SELECT id, module_id, title, passing_score, version
+FROM quizzes
+WHERE id = $1
+`
+
+type FindQuizByIDRow struct {
+	ID           uuid.UUID
+	ModuleID     uuid.UUID
+	Title        string
+	PassingScore int32
+	Version      int32
+}
+
+func (q *Queries) FindQuizByID(ctx context.Context, id uuid.UUID) (FindQuizByIDRow, error) {
+	row := q.db.QueryRow(ctx, findQuizByID, id)
+	var i FindQuizByIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.ModuleID,
+		&i.Title,
+		&i.PassingScore,
+		&i.Version,
+	)
+	return i, err
+}
+
 const findQuizByModuleID = `-- name: FindQuizByModuleID :one
 SELECT id, module_id, title, passing_score, version
 FROM quizzes

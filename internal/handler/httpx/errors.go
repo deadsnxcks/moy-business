@@ -73,6 +73,16 @@ func errorStatus(err error) (int, string, string) {
 		return http.StatusConflict, "ACCOUNT_ALREADY_ISSUED", "Аккаунт уже выдан"
 	case errors.Is(err, domain.ErrEmailTaken):
 		return http.StatusConflict, "EMAIL_TAKEN", "Не удалось сгенерировать почту"
+	case errors.Is(err, domain.ErrQuizAlreadyPassed):
+		return http.StatusConflict, "QUIZ_ALREADY_PASSED", "Тест уже сдан"
+	case errors.Is(err, domain.ErrAttemptIncomplete):
+		return http.StatusConflict, "ATTEMPT_INCOMPLETE", "Попытка не завершена"
+	case errors.Is(err, domain.ErrAnswerAlreadyChecked):
+		return http.StatusConflict, "ANSWER_ALREADY_CHECKED", "Ответ уже проверен"
+	case errors.Is(err, domain.ErrAttemptNotFound):
+		return http.StatusNotFound, "NOT_FOUND", "Попроытка не найдена"
+	case errors.Is(err, domain.ErrInvalidAnswer):
+		return http.StatusUnprocessableEntity, "VALIDATION_ERROR", "Некорректный ответ"
 	case errors.Is(err, domain.ErrUnsupportedFileType):
 		return http.StatusUnsupportedMediaType, "UNSUPPORTED_FILE_TYPE", "Неподдерживаемый тип файла"
 	case errors.Is(err, domain.ErrFileTooLarge):

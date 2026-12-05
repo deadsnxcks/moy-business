@@ -15,6 +15,7 @@ import (
 	"moy-business/internal/service/employee"
 	"moy-business/internal/service/file"
 	"moy-business/internal/service/learning"
+	"moy-business/internal/service/quiz"
 )
 
 type App struct {
@@ -43,11 +44,12 @@ func New(ctx context.Context, log *slog.Logger, cfg *config.Config) (*App, error
 		MaxImageBytes: cfg.Files.MaxImageBytes,
 	})
 	learningService := learning.New(db, cfg.App.CorporateEmailDomain)
+	quizService := quiz.New(db, learningService)
 
 	httpServer := httpserver.New(
 		log,
 		cfg.HTTP.Port,
-		router.New(cfg, log, db, authService, employeeService, contentService, fileService, learningService),
+		router.New(cfg, log, db, authService, employeeService, contentService, fileService, learningService, quizService),
 		cfg.HTTP.ReadTimeout,
 		cfg.HTTP.WriteTimeout,
 	)

@@ -311,3 +311,12 @@ func int32Ptr(v int) *int32 {
 }
 
 var _ = domain.ErrNotFound
+
+func (r *Repository) CountActiveLessonsByModule(ctx context.Context, moduleID uuid.UUID) (int, error) {
+	count, err := r.queries.CountActiveLessonsByModule(ctx, moduleID)
+	if err != nil {
+		return 0, err
+	}
+
+	return int(count), nil
+}

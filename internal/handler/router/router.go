@@ -18,11 +18,13 @@ import (
 	learninghandler "moy-business/internal/handler/learning"
 	"moy-business/internal/handler/middleware"
 	onboardinghandler "moy-business/internal/handler/onboarding"
+	quizhandler "moy-business/internal/handler/quiz"
 	authsvc "moy-business/internal/service/auth"
 	contentsvc "moy-business/internal/service/content"
 	employeesvc "moy-business/internal/service/employee"
 	filesvc "moy-business/internal/service/file"
 	learningsvc "moy-business/internal/service/learning"
+	quizsvc "moy-business/internal/service/quiz"
 	"moy-business/pkg/logger/sl"
 )
 
@@ -35,6 +37,7 @@ func New(
 	contentSvc *contentsvc.Service,
 	fileSvc *filesvc.Service,
 	learningSvc *learningsvc.Service,
+	quizSvc *quizsvc.Service,
 ) *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
 
@@ -50,6 +53,7 @@ func New(
 	fileHandler := filehandler.New(fileSvc)
 	learningHandler := learninghandler.New(learningSvc)
 	onboardingHandler := onboardinghandler.New(learningSvc)
+	quizHandler := quizhandler.New(quizSvc)
 
 	r.GET("/health", healthHandler.Health)
 
@@ -81,6 +85,11 @@ func New(
 			employee.GET("/contacts", learningHandler.Contacts)
 			employee.GET("/onboarding/access", onboardingHandler.Access)
 			employee.POST("/onboarding/credentials", onboardingHandler.Credentials)
+
+			employee.POST("/quizzes/:id/attempts", quizHandler.Start)
+			employee.POST("/attempts/:id/answers", quizHandler.Answer)
+			employee.POST("/attempts/:id/complete", quizHandler.Complete)
+			employee.GET("/attempts/:id/result", quizHandler.Result)
 		}
 
 		admin := v1.Group("")

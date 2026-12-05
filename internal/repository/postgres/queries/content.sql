@@ -101,6 +101,11 @@ SELECT id, module_id, title, passing_score, version
 FROM quizzes
 WHERE module_id = $1;
 
+-- name: FindQuizByID :one
+SELECT id, module_id, title, passing_score, version
+FROM quizzes
+WHERE id = $1;
+
 -- name: ListQuestionsByQuizID :many
 SELECT id, quiz_id, text, explanation, lesson_id, sort_order
 FROM questions

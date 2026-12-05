@@ -277,17 +277,35 @@ func (r *Repository) FindQuizByModuleID(ctx context.Context, moduleID uuid.UUID)
 		return nil, err
 	}
 
-	questions, err := r.queries.ListQuestionsByQuizID(ctx, quiz.ID)
+	return r.loadQuiz(ctx, quiz.ID, quiz.ModuleID, quiz.Title, int(quiz.PassingScore), int(quiz.Version))
+}
+
+func (r *Repository) FindQuizByID(ctx context.Context, id uuid.UUID) (*models.Quiz, error) {
+	quiz, err := r.queries.FindQuizByID(ctx, id)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+
+	return r.loadQuiz(ctx, quiz.ID, quiz.ModuleID, quiz.Title, int(quiz.PassingScore), int(quiz.Version))
+}
+
+func (r *Repository) loadQuiz(
+	ctx context.Context,
+	quizID, moduleID uuid.UUID,
+	title string,
+	passingScore, version int,
+) (*models.Quiz, error) {
+	questions, err := r.queries.ListQuestionsByQuizID(ctx, quizID)
 	if err != nil {
 		return nil, err
 	}
 
 	result := &models.Quiz{
-		ID:           quiz.ID,
-		ModuleID:     quiz.ModuleID,
-		Title:        quiz.Title,
-		PassingScore: int(quiz.PassingScore),
-		Version:      int(quiz.Version),
+		ID:           quizID,
+		ModuleID:     moduleID,
+		Title:        title,
+		PassingScore: passingScore,
+		Version:      version,
 		Questions:    make([]models.Question, 0, len(questions)),
 	}
 
