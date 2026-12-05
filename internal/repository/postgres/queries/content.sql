@@ -159,3 +159,8 @@ WHERE quiz_id = $1;
 SELECT count(*)
 FROM lessons
 WHERE module_id = $1 AND deleted_at IS NULL;
+
+-- name: SetLessonIndexStatus :exec
+UPDATE lessons
+SET index_status = $2, index_error = $3, updated_at = now()
+WHERE id = $1 AND version = $4 AND deleted_at IS NULL;

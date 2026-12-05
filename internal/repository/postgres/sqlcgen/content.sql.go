@@ -646,6 +646,29 @@ func (q *Queries) NextLessonSortOrder(ctx context.Context, moduleID uuid.UUID) (
 	return column_1, err
 }
 
+const setLessonIndexStatus = `-- name: SetLessonIndexStatus :exec
+UPDATE lessons
+SET index_status = $2, index_error = $3, updated_at = now()
+WHERE id = $1 AND version = $4 AND deleted_at IS NULL
+`
+
+type SetLessonIndexStatusParams struct {
+	ID          uuid.UUID
+	IndexStatus string
+	IndexError  *string
+	Version     int32
+}
+
+func (q *Queries) SetLessonIndexStatus(ctx context.Context, arg SetLessonIndexStatusParams) error {
+	_, err := q.db.Exec(ctx, setLessonIndexStatus,
+		arg.ID,
+		arg.IndexStatus,
+		arg.IndexError,
+		arg.Version,
+	)
+	return err
+}
+
 const setLessonOrder = `-- name: SetLessonOrder :exec
 UPDATE lessons
 SET sort_order = $2

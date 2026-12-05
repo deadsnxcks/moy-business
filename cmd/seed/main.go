@@ -15,11 +15,13 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/crypto/bcrypt"
 
+	"moy-business/internal/ai"
 	"moy-business/internal/config"
 	"moy-business/internal/domain/models"
 	"moy-business/internal/repository/postgres"
 	contentsvc "moy-business/internal/service/content"
 	filesvc "moy-business/internal/service/file"
+	"moy-business/internal/service/indexing"
 	"moy-business/pkg/logger/sl"
 )
 
@@ -161,6 +163,44 @@ func run(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	return nil
 }
 
+func reindexAll(
+	ctx context.Context,
+	repo *postgres.Repository,
+	contentService *contentsvc.Service,
+	log *slog.Logger,
+) error {
+	modules, err := repo.ListModules(ctx)
+	if err != nil {
+		return err
+	}
+
+	indexed := 0
+
+	for _, module := range modules {
+		lessons, err := repo.ListLessonsByModule(ctx, module.ID)
+		if err != nil {
+			return err
+		}
+
+		for _, lesson := range lessons {
+			updated, err := contentService.Reindex(ctx, lesson.ID)
+			if err != nil {
+				log.Warn("failed to reindex lesson", sl.Err(err))
+
+				continue
+			}
+
+			if updated.IndexStatus == models.IndexReady {
+				indexed++
+			}
+		}
+	}
+
+	log.Info("demo content indexed", slog.Int("lessons", indexed))
+
+	return nil
+}
+
 type manifest struct {
 	Modules []manifestModule `json:"modules"`
 }
@@ -226,7 +266,9 @@ func importContent(ctx context.Context, cfg *config.Config, log *slog.Logger) er
 		MaxPDFBytes:   cfg.Files.MaxPDFBytes,
 		MaxImageBytes: cfg.Files.MaxImageBytes,
 	})
-	contentService := contentsvc.New(repo, repo)
+	aiClient := ai.New(cfg.AI.ServiceURL, cfg.AI.InternalToken, cfg.AI.ChatTimeout(), cfg.AI.IndexTimeout())
+	indexer := indexing.New(aiClient, repo, cfg.Files.StorageDir)
+	contentService := contentsvc.New(repo, repo, indexer, log)
 
 	moduleIDs := make(map[string]uuid.UUID, len(modules))
 	for _, module := range modules {
@@ -334,6 +376,10 @@ func importContent(ctx context.Context, cfg *config.Config, log *slog.Logger) er
 		}
 
 		log.Info("demo quiz imported", slog.String("module", module.Code))
+	}
+
+	if err := reindexAll(ctx, repo, contentService, log); err != nil {
+		return fmt.Errorf("reindex demo content: %w", err)
 	}
 
 	return nil

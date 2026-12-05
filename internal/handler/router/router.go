@@ -12,6 +12,7 @@ import (
 	"moy-business/internal/domain/models"
 	adminhandler "moy-business/internal/handler/admin"
 	authhandler "moy-business/internal/handler/auth"
+	buddyhandler "moy-business/internal/handler/buddy"
 	contenthandler "moy-business/internal/handler/content"
 	employeehandler "moy-business/internal/handler/employee"
 	filehandler "moy-business/internal/handler/file"
@@ -22,6 +23,7 @@ import (
 	quizhandler "moy-business/internal/handler/quiz"
 	adminsvc "moy-business/internal/service/admin"
 	authsvc "moy-business/internal/service/auth"
+	buddysvc "moy-business/internal/service/buddy"
 	contentsvc "moy-business/internal/service/content"
 	employeesvc "moy-business/internal/service/employee"
 	filesvc "moy-business/internal/service/file"
@@ -41,6 +43,7 @@ func New(
 	learningSvc *learningsvc.Service,
 	quizSvc *quizsvc.Service,
 	adminSvc *adminsvc.Service,
+	buddySvc *buddysvc.Service,
 ) *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
 
@@ -58,6 +61,7 @@ func New(
 	onboardingHandler := onboardinghandler.New(learningSvc)
 	quizHandler := quizhandler.New(quizSvc)
 	adminHandler := adminhandler.New(adminSvc)
+	buddyHandler := buddyhandler.New(buddySvc)
 
 	r.GET("/health", healthHandler.Health)
 
@@ -88,6 +92,8 @@ func New(
 			employee.POST("/learning/lessons/:id/acknowledge", learningHandler.Acknowledge)
 			employee.GET("/contacts", learningHandler.Contacts)
 			employee.GET("/learning/decisions", learningHandler.Decisions)
+			employee.GET("/buddy/messages", buddyHandler.Messages)
+			employee.POST("/buddy/messages", buddyHandler.Chat)
 			employee.GET("/onboarding/access", onboardingHandler.Access)
 			employee.POST("/onboarding/credentials", onboardingHandler.Credentials)
 

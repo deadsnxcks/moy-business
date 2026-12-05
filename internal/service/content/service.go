@@ -3,12 +3,15 @@ package content
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 
 	"github.com/google/uuid"
 
+	"moy-business/internal/ai"
 	"moy-business/internal/domain"
 	"moy-business/internal/domain/models"
+	"moy-business/pkg/logger/sl"
 )
 
 type Repository interface {
@@ -23,15 +26,29 @@ type Repository interface {
 	ReorderLessons(ctx context.Context, moduleID uuid.UUID, lessonIDs []uuid.UUID) error
 	FindQuizByModuleID(ctx context.Context, moduleID uuid.UUID) (*models.Quiz, error)
 	SaveQuiz(ctx context.Context, in models.NewQuiz) (*models.Quiz, error)
+	SetLessonIndexStatus(
+		ctx context.Context,
+		lessonID uuid.UUID,
+		version int,
+		status models.IndexStatus,
+		indexError *string,
+	) error
 }
 
 type FileRepository interface {
 	FindFileByID(ctx context.Context, id uuid.UUID) (models.File, error)
 }
 
+type Indexer interface {
+	Index(ctx context.Context, lesson models.Lesson) error
+	Delete(ctx context.Context, lessonID uuid.UUID) error
+}
+
 type Service struct {
-	repo  Repository
-	files FileRepository
+	repo    Repository
+	files   FileRepository
+	indexer Indexer
+	log     *slog.Logger
 }
 
 type LessonInput struct {
@@ -49,8 +66,8 @@ type ModuleDetails struct {
 	Quiz    *models.QuizSummary
 }
 
-func New(repo Repository, files FileRepository) *Service {
-	return &Service{repo: repo, files: files}
+func New(repo Repository, files FileRepository, indexer Indexer, log *slog.Logger) *Service {
+	return &Service{repo: repo, files: files, indexer: indexer, log: log}
 }
 
 func (s *Service) ListModules(ctx context.Context) ([]models.Module, error) {
@@ -105,7 +122,12 @@ func (s *Service) CreateLesson(ctx context.Context, moduleID uuid.UUID, in Lesso
 		return models.Lesson{}, err
 	}
 
-	return s.repo.CreateLesson(ctx, toNewLesson(moduleID, in))
+	lesson, err := s.repo.CreateLesson(ctx, toNewLesson(moduleID, in))
+	if err != nil {
+		return models.Lesson{}, err
+	}
+
+	return s.indexLesson(ctx, lesson), nil
 }
 
 func (s *Service) UpdateLesson(ctx context.Context, id uuid.UUID, in LessonInput) (models.Lesson, error) {
@@ -118,7 +140,12 @@ func (s *Service) UpdateLesson(ctx context.Context, id uuid.UUID, in LessonInput
 		return models.Lesson{}, err
 	}
 
-	return s.repo.UpdateLesson(ctx, id, toNewLesson(existing.ModuleID, in))
+	lesson, err := s.repo.UpdateLesson(ctx, id, toNewLesson(existing.ModuleID, in))
+	if err != nil {
+		return models.Lesson{}, err
+	}
+
+	return s.indexLesson(ctx, lesson), nil
 }
 
 func (s *Service) DeleteLesson(ctx context.Context, id uuid.UUID) error {
@@ -126,7 +153,68 @@ func (s *Service) DeleteLesson(ctx context.Context, id uuid.UUID) error {
 		return err
 	}
 
-	return s.repo.SoftDeleteLesson(ctx, id)
+	if err := s.repo.SoftDeleteLesson(ctx, id); err != nil {
+		return err
+	}
+
+	if s.indexer != nil {
+		if err := s.indexer.Delete(ctx, id); err != nil {
+			s.log.WarnContext(ctx, "failed to remove lesson from index", sl.Err(err))
+		}
+	}
+
+	return nil
+}
+
+func (s *Service) Reindex(ctx context.Context, id uuid.UUID) (models.Lesson, error) {
+	lesson, err := s.repo.FindLessonByID(ctx, id)
+	if err != nil {
+		return models.Lesson{}, err
+	}
+
+	return s.indexLesson(ctx, lesson), nil
+}
+
+func (s *Service) indexLesson(ctx context.Context, lesson models.Lesson) models.Lesson {
+	if s.indexer == nil {
+		return lesson
+	}
+
+	if err := s.indexer.Index(ctx, lesson); err != nil {
+		message := indexErrorMessage(err)
+		status := models.IndexError
+
+		if updateErr := s.repo.SetLessonIndexStatus(ctx, lesson.ID, lesson.Version, status, &message); updateErr != nil {
+			s.log.WarnContext(ctx, "failed to store index error", sl.Err(updateErr))
+		}
+
+		s.log.WarnContext(ctx, "failed to index lesson",
+			slog.String("lesson_id", lesson.ID.String()),
+			sl.Err(err),
+		)
+
+		lesson.IndexStatus = status
+		lesson.IndexError = &message
+
+		return lesson
+	}
+
+	if err := s.repo.SetLessonIndexStatus(ctx, lesson.ID, lesson.Version, models.IndexReady, nil); err != nil {
+		s.log.WarnContext(ctx, "failed to store index status", sl.Err(err))
+	}
+
+	lesson.IndexStatus = models.IndexReady
+	lesson.IndexError = nil
+
+	return lesson
+}
+
+func indexErrorMessage(err error) string {
+	if errors.Is(err, ai.ErrUnavailable) {
+		return "AI service unavailable"
+	}
+
+	return "AI indexing failed"
 }
 
 func (s *Service) ReorderLessons(ctx context.Context, moduleID uuid.UUID, lessonIDs []uuid.UUID) error {

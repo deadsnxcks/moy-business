@@ -68,10 +68,18 @@ type FilesConfig struct {
 }
 
 type AIConfig struct {
-	ServiceURL    string        `env:"AI_SERVICE_URL" env-default:"http://localhost:8000"`
-	InternalToken string        `env:"AI_INTERNAL_TOKEN" env-default:""`
-	ChatTimeout   time.Duration `env:"AI_CHAT_TIMEOUT" env-default:"45s"`
-	IndexTimeout  time.Duration `env:"AI_INDEX_TIMEOUT" env-default:"60s"`
+	ServiceURL          string `env:"AI_SERVICE_URL" env-default:"http://localhost:8000"`
+	InternalToken       string `env:"AI_INTERNAL_TOKEN" env-default:""`
+	ChatTimeoutSeconds  int    `env:"AI_CHAT_TIMEOUT_SECONDS" env-default:"45"`
+	IndexTimeoutSeconds int    `env:"AI_INDEX_TIMEOUT_SECONDS" env-default:"60"`
+}
+
+func (c AIConfig) ChatTimeout() time.Duration {
+	return time.Duration(c.ChatTimeoutSeconds) * time.Second
+}
+
+func (c AIConfig) IndexTimeout() time.Duration {
+	return time.Duration(c.IndexTimeoutSeconds) * time.Second
 }
 
 type SeedConfig struct {

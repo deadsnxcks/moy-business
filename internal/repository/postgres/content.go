@@ -503,3 +503,18 @@ func lessonFromRow(row sqlcgen.FindLessonByIDRow, images []uuid.UUID) models.Les
 		UpdatedAt:               row.UpdatedAt,
 	}
 }
+
+func (r *Repository) SetLessonIndexStatus(
+	ctx context.Context,
+	lessonID uuid.UUID,
+	version int,
+	status models.IndexStatus,
+	indexError *string,
+) error {
+	return r.queries.SetLessonIndexStatus(ctx, sqlcgen.SetLessonIndexStatusParams{
+		ID:          lessonID,
+		IndexStatus: string(status),
+		IndexError:  indexError,
+		Version:     int32(version),
+	})
+}

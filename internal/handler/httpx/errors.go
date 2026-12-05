@@ -81,6 +81,12 @@ func errorStatus(err error) (int, string, string) {
 		return http.StatusConflict, "ANSWER_ALREADY_CHECKED", "Ответ уже проверен"
 	case errors.Is(err, domain.ErrAttemptNotFound):
 		return http.StatusNotFound, "NOT_FOUND", "Попытка не найдена"
+	case errors.Is(err, domain.ErrEmptyMessage):
+		return http.StatusBadRequest, "VALIDATION_ERROR", "Пустой вопрос"
+	case errors.Is(err, domain.ErrAIUnavailable):
+		return http.StatusServiceUnavailable, "AI_UNAVAILABLE", "ИИ-помощник временно недоступен"
+	case errors.Is(err, domain.ErrAIUpstream):
+		return http.StatusBadGateway, "AI_UPSTREAM_ERROR", "Ошибка ИИ-сервиса"
 	case errors.Is(err, domain.ErrInvalidAdaptationState):
 		return http.StatusConflict, "INVALID_ADAPTATION_STATE", "Действие недоступно в текущем статусе"
 	case errors.Is(err, domain.ErrInvalidDecision):

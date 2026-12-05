@@ -6,15 +6,18 @@ import (
 	"fmt"
 	"log/slog"
 
+	"moy-business/internal/ai"
 	httpserver "moy-business/internal/app/http-server"
 	"moy-business/internal/config"
 	"moy-business/internal/handler/router"
 	"moy-business/internal/repository/postgres"
 	"moy-business/internal/service/admin"
 	authsvc "moy-business/internal/service/auth"
+	"moy-business/internal/service/buddy"
 	"moy-business/internal/service/content"
 	"moy-business/internal/service/employee"
 	"moy-business/internal/service/file"
+	"moy-business/internal/service/indexing"
 	"moy-business/internal/service/learning"
 	"moy-business/internal/service/quiz"
 )
@@ -39,7 +42,9 @@ func New(ctx context.Context, log *slog.Logger, cfg *config.Config) (*App, error
 
 	authService := authsvc.New(log, db, cfg.Auth.SessionTTL)
 	employeeService := employee.New(log, db, cfg.App.FrontendBaseURL, cfg.App.InvitationTTL)
-	contentService := content.New(db, db)
+	aiClient := ai.New(cfg.AI.ServiceURL, cfg.AI.InternalToken, cfg.AI.ChatTimeout(), cfg.AI.IndexTimeout())
+	indexer := indexing.New(aiClient, db, cfg.Files.StorageDir)
+	contentService := content.New(db, db, indexer, log)
 	fileService := file.New(db, cfg.Files.StorageDir, file.Limits{
 		MaxPDFBytes:   cfg.Files.MaxPDFBytes,
 		MaxImageBytes: cfg.Files.MaxImageBytes,
@@ -47,11 +52,12 @@ func New(ctx context.Context, log *slog.Logger, cfg *config.Config) (*App, error
 	learningService := learning.New(db, cfg.App.CorporateEmailDomain)
 	quizService := quiz.New(db, learningService)
 	adminService := admin.New(db, learningService)
+	buddyService := buddy.New(db, aiClient)
 
 	httpServer := httpserver.New(
 		log,
 		cfg.HTTP.Port,
-		router.New(cfg, log, db, authService, employeeService, contentService, fileService, learningService, quizService, adminService),
+		router.New(cfg, log, db, authService, employeeService, contentService, fileService, learningService, quizService, adminService, buddyService),
 		cfg.HTTP.ReadTimeout,
 		cfg.HTTP.WriteTimeout,
 	)
