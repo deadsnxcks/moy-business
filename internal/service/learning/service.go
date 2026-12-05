@@ -160,13 +160,29 @@ func (s *Service) routeForUser(
 		})
 	}
 
+	nextStep := view.NextStep
+	if scope == models.ScopePreOnboarding && nextStep != nil && nextStep.ModuleID != nil {
+		visible := false
+		for _, module := range modules {
+			if module.Module.ID == *nextStep.ModuleID {
+				visible = true
+
+				break
+			}
+		}
+
+		if !visible {
+			nextStep = nil
+		}
+	}
+
 	return RouteData{
 		EnrollmentID: state.Enrollment.ID,
 		Title:        state.RouteTitle,
 		Status:       state.Enrollment.Status,
 		Progress:     progress,
 		Modules:      modules,
-		NextStep:     view.NextStep,
+		NextStep:     nextStep,
 		Rework:       s.reworkInfo(ctx, state),
 	}, nil
 }

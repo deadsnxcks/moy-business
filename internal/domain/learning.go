@@ -181,11 +181,25 @@ func BuildRoute(state LearningState) RouteView {
 		}
 	}
 
-	if state.NeedsCredentials && view.NextStep == nil {
+	if state.NeedsCredentials && state.preOnboardingCompleted() {
 		view.NextStep = &NextStep{Type: StepCredentials}
 	}
 
 	return view
+}
+
+func (s LearningState) preOnboardingCompleted() bool {
+	for _, module := range s.ModuleOrder {
+		if !module.IsPreOnboarding {
+			continue
+		}
+
+		progress := s.Progress[module.ID]
+
+		return progress.Progress != nil && progress.Progress.CompletedAt != nil
+	}
+
+	return false
 }
 
 func (v RouteView) LessonStatus(lessonID uuid.UUID) (Status, bool) {
