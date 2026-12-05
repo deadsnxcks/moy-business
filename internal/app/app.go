@@ -10,6 +10,7 @@ import (
 	"moy-business/internal/config"
 	"moy-business/internal/handler/router"
 	"moy-business/internal/repository/postgres"
+	"moy-business/internal/service/admin"
 	authsvc "moy-business/internal/service/auth"
 	"moy-business/internal/service/content"
 	"moy-business/internal/service/employee"
@@ -45,11 +46,12 @@ func New(ctx context.Context, log *slog.Logger, cfg *config.Config) (*App, error
 	})
 	learningService := learning.New(db, cfg.App.CorporateEmailDomain)
 	quizService := quiz.New(db, learningService)
+	adminService := admin.New(db, learningService)
 
 	httpServer := httpserver.New(
 		log,
 		cfg.HTTP.Port,
-		router.New(cfg, log, db, authService, employeeService, contentService, fileService, learningService, quizService),
+		router.New(cfg, log, db, authService, employeeService, contentService, fileService, learningService, quizService, adminService),
 		cfg.HTTP.ReadTimeout,
 		cfg.HTTP.WriteTimeout,
 	)

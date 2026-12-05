@@ -3,6 +3,7 @@ package learning
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -21,6 +22,7 @@ type Service interface {
 	Complete(ctx context.Context, authCtx models.AuthContext, lessonID uuid.UUID) (learningsvc.StepResult, error)
 	Acknowledge(ctx context.Context, authCtx models.AuthContext, lessonID uuid.UUID, version int, accepted bool) (learningsvc.StepResult, error)
 	Contacts(ctx context.Context) []models.Contact
+	Decisions(ctx context.Context, authCtx models.AuthContext) ([]models.Decision, error)
 }
 
 type Handler struct {
@@ -72,6 +74,21 @@ type moduleDTO struct {
 	Quiz        *quizItemDTO    `json:"quiz"`
 }
 
+type reworkDTO struct {
+	ModuleID    string `json:"module_id"`
+	Reason      string `json:"reason"`
+	CycleNumber int    `json:"cycle_number"`
+	DecisionID  string `json:"decision_id"`
+}
+
+type decisionDTO struct {
+	ID        string  `json:"id"`
+	Type      string  `json:"type"`
+	ModuleID  *string `json:"module_id"`
+	Reason    *string `json:"reason"`
+	CreatedAt string  `json:"created_at"`
+}
+
 type routeResponse struct {
 	EnrollmentID string       `json:"enrollment_id"`
 	Title        string       `json:"title"`
@@ -79,14 +96,14 @@ type routeResponse struct {
 	Progress     progressDTO  `json:"progress"`
 	Modules      []moduleDTO  `json:"modules"`
 	NextStep     *nextStepDTO `json:"next_step"`
-	Rework       any          `json:"rework"`
+	Rework       *reworkDTO   `json:"rework"`
 }
 
 type progressResponse struct {
 	Status   string       `json:"status"`
 	Progress progressDTO  `json:"progress"`
 	NextStep *nextStepDTO `json:"next_step"`
-	Rework   any          `json:"rework"`
+	Rework   *reworkDTO   `json:"rework"`
 }
 
 type lessonResponse struct {
@@ -165,7 +182,7 @@ func (h *Handler) Progress(c *gin.Context) {
 		Status:   string(data.Status),
 		Progress: toProgressDTO(data.Progress),
 		NextStep: toNextStepDTO(data.NextStep),
-		Rework:   nil,
+		Rework:   toReworkDTO(data.Rework),
 	})
 }
 
@@ -263,6 +280,54 @@ func (h *Handler) Contacts(c *gin.Context) {
 	c.JSON(http.StatusOK, items)
 }
 
+func (h *Handler) Decisions(c *gin.Context) {
+	authCtx, ok := middleware.AuthContext(c)
+	if !ok {
+		httpx.RespondError(c, domain.ErrUnauthorized)
+
+		return
+	}
+
+	decisions, err := h.svc.Decisions(c.Request.Context(), authCtx)
+	if err != nil {
+		httpx.RespondError(c, err)
+
+		return
+	}
+
+	items := make([]decisionDTO, 0, len(decisions))
+	for _, decision := range decisions {
+		item := decisionDTO{
+			ID:        decision.ID.String(),
+			Type:      string(decision.Type),
+			Reason:    decision.Reason,
+			CreatedAt: decision.CreatedAt.UTC().Format(time.RFC3339),
+		}
+
+		if decision.ModuleID != nil {
+			moduleID := decision.ModuleID.String()
+			item.ModuleID = &moduleID
+		}
+
+		items = append(items, item)
+	}
+
+	c.JSON(http.StatusOK, items)
+}
+
+func toReworkDTO(rework *models.ReworkInfo) *reworkDTO {
+	if rework == nil {
+		return nil
+	}
+
+	return &reworkDTO{
+		ModuleID:    rework.ModuleID.String(),
+		Reason:      rework.Reason,
+		CycleNumber: rework.CycleNumber,
+		DecisionID:  rework.DecisionID.String(),
+	}
+}
+
 func toRouteResponse(data learningsvc.RouteData) routeResponse {
 	modules := make([]moduleDTO, 0, len(data.Modules))
 	for _, module := range data.Modules {
@@ -309,7 +374,7 @@ func toRouteResponse(data learningsvc.RouteData) routeResponse {
 		Progress:     toProgressDTO(data.Progress),
 		Modules:      modules,
 		NextStep:     toNextStepDTO(data.NextStep),
-		Rework:       nil,
+		Rework:       toReworkDTO(data.Rework),
 	}
 }
 

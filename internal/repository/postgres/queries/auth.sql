@@ -37,6 +37,6 @@ WHERE token_hash = $1;
 -- name: FindActiveEnrollmentByUserID :one
 SELECT id, user_id, route_id, status, started_at, completed_at
 FROM enrollments
-WHERE user_id = $1 AND completed_at IS NULL
+WHERE user_id = $1
 ORDER BY started_at DESC
 LIMIT 1;

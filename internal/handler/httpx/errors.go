@@ -80,7 +80,11 @@ func errorStatus(err error) (int, string, string) {
 	case errors.Is(err, domain.ErrAnswerAlreadyChecked):
 		return http.StatusConflict, "ANSWER_ALREADY_CHECKED", "Ответ уже проверен"
 	case errors.Is(err, domain.ErrAttemptNotFound):
-		return http.StatusNotFound, "NOT_FOUND", "Попроытка не найдена"
+		return http.StatusNotFound, "NOT_FOUND", "Попытка не найдена"
+	case errors.Is(err, domain.ErrInvalidAdaptationState):
+		return http.StatusConflict, "INVALID_ADAPTATION_STATE", "Действие недоступно в текущем статусе"
+	case errors.Is(err, domain.ErrInvalidDecision):
+		return http.StatusUnprocessableEntity, "VALIDATION_ERROR", "Некорректное решение"
 	case errors.Is(err, domain.ErrInvalidAnswer):
 		return http.StatusUnprocessableEntity, "VALIDATION_ERROR", "Некорректный ответ"
 	case errors.Is(err, domain.ErrUnsupportedFileType):

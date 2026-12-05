@@ -10,6 +10,7 @@ import (
 
 	"moy-business/internal/config"
 	"moy-business/internal/domain/models"
+	adminhandler "moy-business/internal/handler/admin"
 	authhandler "moy-business/internal/handler/auth"
 	contenthandler "moy-business/internal/handler/content"
 	employeehandler "moy-business/internal/handler/employee"
@@ -19,6 +20,7 @@ import (
 	"moy-business/internal/handler/middleware"
 	onboardinghandler "moy-business/internal/handler/onboarding"
 	quizhandler "moy-business/internal/handler/quiz"
+	adminsvc "moy-business/internal/service/admin"
 	authsvc "moy-business/internal/service/auth"
 	contentsvc "moy-business/internal/service/content"
 	employeesvc "moy-business/internal/service/employee"
@@ -38,6 +40,7 @@ func New(
 	fileSvc *filesvc.Service,
 	learningSvc *learningsvc.Service,
 	quizSvc *quizsvc.Service,
+	adminSvc *adminsvc.Service,
 ) *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
 
@@ -54,6 +57,7 @@ func New(
 	learningHandler := learninghandler.New(learningSvc)
 	onboardingHandler := onboardinghandler.New(learningSvc)
 	quizHandler := quizhandler.New(quizSvc)
+	adminHandler := adminhandler.New(adminSvc)
 
 	r.GET("/health", healthHandler.Health)
 
@@ -83,6 +87,7 @@ func New(
 			employee.POST("/learning/lessons/:id/complete", learningHandler.Complete)
 			employee.POST("/learning/lessons/:id/acknowledge", learningHandler.Acknowledge)
 			employee.GET("/contacts", learningHandler.Contacts)
+			employee.GET("/learning/decisions", learningHandler.Decisions)
 			employee.GET("/onboarding/access", onboardingHandler.Access)
 			employee.POST("/onboarding/credentials", onboardingHandler.Credentials)
 
@@ -98,6 +103,9 @@ func New(
 			admin.GET("/positions", employeeHandler.ListPositions)
 			admin.GET("/admin/employees", employeeHandler.List)
 			admin.POST("/admin/employees", employeeHandler.Create)
+			admin.GET("/admin/employees/:id", adminHandler.Employee)
+			admin.GET("/admin/employees/:id/attempts", adminHandler.Attempts)
+			admin.POST("/admin/employees/:id/decisions", adminHandler.Decide)
 
 			admin.GET("/admin/modules", contentHandler.ListModules)
 			admin.GET("/admin/modules/:id", contentHandler.GetModule)

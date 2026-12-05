@@ -35,6 +35,9 @@ type Repository interface {
 	UpdateEnrollmentStatus(ctx context.Context, enrollmentID uuid.UUID, status models.EnrollmentStatus) error
 	EmailExists(ctx context.Context, email string) (bool, error)
 	IssueCredentials(ctx context.Context, userID uuid.UUID, email, passwordHash string) error
+	FindUserByID(ctx context.Context, id uuid.UUID) (models.User, error)
+	FindLatestReworkDecision(ctx context.Context, enrollmentID uuid.UUID) (*models.Decision, error)
+	ListDecisionsByEnrollment(ctx context.Context, enrollmentID uuid.UUID) ([]models.Decision, error)
 }
 
 type Service struct {
@@ -68,6 +71,7 @@ type RouteData struct {
 	Progress     models.Progress
 	Modules      []ModuleData
 	NextStep     *domain.NextStep
+	Rework       *models.ReworkInfo
 }
 
 type LessonData struct {
@@ -117,7 +121,24 @@ func New(repo Repository, emailDomain string) *Service {
 }
 
 func (s *Service) Route(ctx context.Context, authCtx models.AuthContext) (RouteData, error) {
-	state, progress, err := s.loadState(ctx, authCtx)
+	return s.routeForUser(ctx, authCtx.User, authCtx.Scope)
+}
+
+func (s *Service) RouteForUser(ctx context.Context, userID uuid.UUID, scope models.Scope) (RouteData, error) {
+	user, err := s.repo.FindUserByID(ctx, userID)
+	if err != nil {
+		return RouteData{}, err
+	}
+
+	return s.routeForUser(ctx, user, scope)
+}
+
+func (s *Service) routeForUser(
+	ctx context.Context,
+	user models.User,
+	scope models.Scope,
+) (RouteData, error) {
+	state, progress, err := s.loadState(ctx, user, scope)
 	if err != nil {
 		return RouteData{}, err
 	}
@@ -126,7 +147,7 @@ func (s *Service) Route(ctx context.Context, authCtx models.AuthContext) (RouteD
 
 	modules := make([]ModuleData, 0, len(view.Modules))
 	for _, module := range view.Modules {
-		if authCtx.Scope == models.ScopePreOnboarding && !module.Module.IsPreOnboarding {
+		if scope == models.ScopePreOnboarding && !module.Module.IsPreOnboarding {
 			continue
 		}
 
@@ -146,7 +167,45 @@ func (s *Service) Route(ctx context.Context, authCtx models.AuthContext) (RouteD
 		Progress:     progress,
 		Modules:      modules,
 		NextStep:     view.NextStep,
+		Rework:       s.reworkInfo(ctx, state),
 	}, nil
+}
+
+func (s *Service) Decisions(ctx context.Context, authCtx models.AuthContext) ([]models.Decision, error) {
+	enrollment, err := s.repo.FindActiveEnrollmentByUserID(ctx, authCtx.User.ID)
+	if err != nil {
+		return nil, err
+	}
+
+	return s.repo.ListDecisionsByEnrollment(ctx, enrollment.ID)
+}
+
+func (s *Service) reworkInfo(ctx context.Context, state *domain.LearningState) *models.ReworkInfo {
+	if state.Enrollment.Status != models.EnrollmentRework {
+		return nil
+	}
+
+	decision, err := s.repo.FindLatestReworkDecision(ctx, state.Enrollment.ID)
+	if err != nil || decision.ModuleID == nil {
+		return nil
+	}
+
+	cycleNumber := 0
+	if progress, ok := state.Progress[*decision.ModuleID]; ok && progress.Progress != nil {
+		cycleNumber = progress.Progress.CycleNumber
+	}
+
+	reason := ""
+	if decision.Reason != nil {
+		reason = *decision.Reason
+	}
+
+	return &models.ReworkInfo{
+		ModuleID:    *decision.ModuleID,
+		Reason:      reason,
+		CycleNumber: cycleNumber,
+		DecisionID:  decision.ID,
+	}
 }
 
 func (s *Service) Progress(ctx context.Context, authCtx models.AuthContext) (RouteData, error) {
@@ -154,7 +213,7 @@ func (s *Service) Progress(ctx context.Context, authCtx models.AuthContext) (Rou
 }
 
 func (s *Service) Lesson(ctx context.Context, authCtx models.AuthContext, lessonID uuid.UUID) (LessonData, error) {
-	state, _, err := s.loadState(ctx, authCtx)
+	state, _, err := s.loadState(ctx, authCtx.User, authCtx.Scope)
 	if err != nil {
 		return LessonData{}, err
 	}
@@ -185,7 +244,7 @@ func (s *Service) Lesson(ctx context.Context, authCtx models.AuthContext, lesson
 }
 
 func (s *Service) Complete(ctx context.Context, authCtx models.AuthContext, lessonID uuid.UUID) (StepResult, error) {
-	state, _, err := s.loadState(ctx, authCtx)
+	state, _, err := s.loadState(ctx, authCtx.User, authCtx.Scope)
 	if err != nil {
 		return StepResult{}, err
 	}
@@ -236,7 +295,7 @@ func (s *Service) Acknowledge(
 	version int,
 	accepted bool,
 ) (StepResult, error) {
-	state, _, err := s.loadState(ctx, authCtx)
+	state, _, err := s.loadState(ctx, authCtx.User, authCtx.Scope)
 	if err != nil {
 		return StepResult{}, err
 	}
@@ -293,7 +352,7 @@ func (s *Service) Acknowledge(
 }
 
 func (s *Service) Access(ctx context.Context, authCtx models.AuthContext) (AccessData, error) {
-	state, _, err := s.loadState(ctx, authCtx)
+	state, _, err := s.loadState(ctx, authCtx.User, authCtx.Scope)
 	if err != nil {
 		return AccessData{}, err
 	}
@@ -329,7 +388,7 @@ func (s *Service) Access(ctx context.Context, authCtx models.AuthContext) (Acces
 }
 
 func (s *Service) Credentials(ctx context.Context, authCtx models.AuthContext) (Credentials, error) {
-	state, _, err := s.loadState(ctx, authCtx)
+	state, _, err := s.loadState(ctx, authCtx.User, authCtx.Scope)
 	if err != nil {
 		return Credentials{}, err
 	}
@@ -444,7 +503,8 @@ func (s *Service) finalize(
 		return err
 	}
 
-	if allDone && state.Enrollment.Status == models.EnrollmentInProgress {
+	if allDone && (state.Enrollment.Status == models.EnrollmentInProgress ||
+		state.Enrollment.Status == models.EnrollmentRework) {
 		return s.repo.UpdateEnrollmentStatus(ctx, state.Enrollment.ID, models.EnrollmentPendingReview)
 	}
 
@@ -563,8 +623,12 @@ func transliterate(value string) string {
 	return builder.String()
 }
 
-func (s *Service) loadState(ctx context.Context, authCtx models.AuthContext) (*domain.LearningState, models.Progress, error) {
-	enrollment, err := s.repo.FindActiveEnrollmentByUserID(ctx, authCtx.User.ID)
+func (s *Service) loadState(
+	ctx context.Context,
+	user models.User,
+	scope models.Scope,
+) (*domain.LearningState, models.Progress, error) {
+	enrollment, err := s.repo.FindActiveEnrollmentByUserID(ctx, user.ID)
 	if err != nil {
 		return nil, models.Progress{}, err
 	}
@@ -705,7 +769,7 @@ func (s *Service) loadState(ctx context.Context, authCtx models.AuthContext) (*d
 		}
 	}
 
-	state.NeedsCredentials = enrollment.Status == models.EnrollmentPreOnboarding && authCtx.User.Email == nil
+	state.NeedsCredentials = enrollment.Status == models.EnrollmentPreOnboarding && user.Email == nil
 
 	progress := models.Progress{
 		CompletedSteps: completedSteps + passedSteps,

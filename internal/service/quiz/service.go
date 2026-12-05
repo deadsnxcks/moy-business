@@ -88,31 +88,6 @@ type Result struct {
 	NextStep             *domain.NextStep
 }
 
-type snapshot struct {
-	Questions []snapshotQuestion `json:"questions"`
-}
-
-type snapshotQuestion struct {
-	ID          uuid.UUID        `json:"id"`
-	Text        string           `json:"text"`
-	Explanation string           `json:"explanation"`
-	LessonID    *uuid.UUID       `json:"lesson_id"`
-	Options     []snapshotOption `json:"options"`
-}
-
-type snapshotOption struct {
-	ID        uuid.UUID `json:"id"`
-	Text      string    `json:"text"`
-	IsCorrect bool      `json:"is_correct"`
-}
-
-type answerRecord struct {
-	OptionID  uuid.UUID `json:"option_id"`
-	IsCorrect bool      `json:"is_correct"`
-}
-
-type answersMap map[string]answerRecord
-
 func New(repo Repository, route RouteProvider) *Service {
 	return &Service{repo: repo, route: route}
 }
@@ -249,8 +224,8 @@ func (s *Service) Answer(
 
 	question := snap.Questions[index]
 
-	var selected *snapshotOption
-	var correct *snapshotOption
+	var selected *domain.SnapshotOption
+	var correct *domain.SnapshotOption
 
 	for i := range question.Options {
 		option := &question.Options[i]
@@ -267,7 +242,7 @@ func (s *Service) Answer(
 		return Feedback{}, domain.ErrInvalidAnswer
 	}
 
-	answers[questionID.String()] = answerRecord{
+	answers[questionID.String()] = domain.SnapshotAnswer{
 		OptionID:  optionID,
 		IsCorrect: selected.IsCorrect,
 	}
@@ -463,27 +438,28 @@ func (s *Service) finalizeAfterPass(
 		return err
 	}
 
-	if allDone && enrollment.Status == models.EnrollmentInProgress {
+	if allDone && (enrollment.Status == models.EnrollmentInProgress ||
+		enrollment.Status == models.EnrollmentRework) {
 		return s.repo.UpdateEnrollmentStatus(ctx, enrollment.ID, models.EnrollmentPendingReview)
 	}
 
 	return nil
 }
 
-func buildSnapshot(quiz *models.Quiz) snapshot {
-	snap := snapshot{Questions: make([]snapshotQuestion, 0, len(quiz.Questions))}
+func buildSnapshot(quiz *models.Quiz) domain.QuizSnapshot {
+	snap := domain.QuizSnapshot{Questions: make([]domain.SnapshotQuestion, 0, len(quiz.Questions))}
 
 	for _, question := range quiz.Questions {
-		item := snapshotQuestion{
+		item := domain.SnapshotQuestion{
 			ID:          question.ID,
 			Text:        question.Text,
 			Explanation: question.Explanation,
 			LessonID:    question.LessonID,
-			Options:     make([]snapshotOption, 0, len(question.Options)),
+			Options:     make([]domain.SnapshotOption, 0, len(question.Options)),
 		}
 
 		for _, option := range question.Options {
-			item.Options = append(item.Options, snapshotOption{
+			item.Options = append(item.Options, domain.SnapshotOption{
 				ID:        option.ID,
 				Text:      option.Text,
 				IsCorrect: option.IsCorrect,
@@ -496,23 +472,21 @@ func buildSnapshot(quiz *models.Quiz) snapshot {
 	return snap
 }
 
-func parseAttempt(attempt models.QuizAttempt) (snapshot, answersMap, error) {
-	var snap snapshot
-	if err := json.Unmarshal(attempt.Snapshot, &snap); err != nil {
-		return snapshot{}, nil, err
+func parseAttempt(attempt models.QuizAttempt) (domain.QuizSnapshot, domain.SnapshotAnswers, error) {
+	snap, err := domain.ParseSnapshot(attempt.Snapshot)
+	if err != nil {
+		return domain.QuizSnapshot{}, nil, err
 	}
 
-	answers := make(answersMap)
-	if len(attempt.Answers) > 0 {
-		if err := json.Unmarshal(attempt.Answers, &answers); err != nil {
-			return snapshot{}, nil, err
-		}
+	answers, err := domain.ParseAnswers(attempt.Answers)
+	if err != nil {
+		return domain.QuizSnapshot{}, nil, err
 	}
 
 	return snap, answers, nil
 }
 
-func toQuestion(question snapshotQuestion, index int) Question {
+func toQuestion(question domain.SnapshotQuestion, index int) Question {
 	options := make([]Option, 0, len(question.Options))
 	for _, option := range question.Options {
 		options = append(options, Option{ID: option.ID, Text: option.Text})
