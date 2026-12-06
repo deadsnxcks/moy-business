@@ -540,7 +540,7 @@ func (r *Repository) CreateModule(ctx context.Context, in models.NewModule) (mod
 
 	q := r.queries.WithTx(tx)
 
-	routeID := uuid.Nil
+	var routeID uuid.UUID
 	if in.RouteID != nil {
 		routeID = *in.RouteID
 	} else {
