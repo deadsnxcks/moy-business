@@ -181,7 +181,10 @@ func BuildRoute(state LearningState) RouteView {
 		}
 	}
 
-	if state.NeedsCredentials && state.preOnboardingCompleted() {
+	if state.Enrollment.Status == models.EnrollmentCompleted ||
+		state.Enrollment.Status == models.EnrollmentPendingReview {
+		view.NextStep = nil
+	} else if state.NeedsCredentials && state.preOnboardingCompleted() {
 		view.NextStep = &NextStep{Type: StepCredentials}
 	}
 

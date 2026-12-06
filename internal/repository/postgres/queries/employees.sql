@@ -43,7 +43,13 @@ SELECT u.id, u.first_name, u.last_name, u.patronymic, u.role,
        e.id AS enrollment_id, e.status AS enrollment_status,
        e.started_at AS enrollment_started_at
 FROM users u
-JOIN enrollments e ON e.user_id = u.id AND e.completed_at IS NULL
+JOIN LATERAL (
+    SELECT e.id, e.status, e.started_at
+    FROM enrollments e
+    WHERE e.user_id = u.id
+    ORDER BY e.started_at DESC
+    LIMIT 1
+) e ON true
 LEFT JOIN positions p ON p.id = u.position_id
 WHERE u.role = 'EMPLOYEE' AND u.deleted_at IS NULL
 ORDER BY u.created_at DESC;

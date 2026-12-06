@@ -17,6 +17,8 @@ import (
 type Repository interface {
 	ListModules(ctx context.Context) ([]models.Module, error)
 	FindModuleByID(ctx context.Context, id uuid.UUID) (models.Module, error)
+	FindFirstRouteID(ctx context.Context) (uuid.UUID, error)
+	CreateModule(ctx context.Context, in models.NewModule) (models.Module, error)
 	ListLessonsByModule(ctx context.Context, moduleID uuid.UUID) ([]models.Lesson, error)
 	FindLessonByID(ctx context.Context, id uuid.UUID) (models.Lesson, error)
 	CreateLesson(ctx context.Context, in models.NewLesson) (models.Lesson, error)
@@ -51,6 +53,14 @@ type Service struct {
 	log     *slog.Logger
 }
 
+type ModuleInput struct {
+	RouteID      *uuid.UUID
+	Code         string
+	Title        string
+	Description  string
+	RequiresQuiz bool
+}
+
 type LessonInput struct {
 	Title                   string
 	Type                    models.LessonType
@@ -72,6 +82,43 @@ func New(repo Repository, files FileRepository, indexer Indexer, log *slog.Logge
 
 func (s *Service) ListModules(ctx context.Context) ([]models.Module, error) {
 	return s.repo.ListModules(ctx)
+}
+
+func (s *Service) CreateModule(ctx context.Context, in ModuleInput) (models.Module, error) {
+	code := strings.ToUpper(strings.TrimSpace(in.Code))
+	title := strings.TrimSpace(in.Title)
+
+	if code == "" || title == "" || !validModuleCode(code) {
+		return models.Module{}, domain.ErrInvalidModule
+	}
+
+	return s.repo.CreateModule(ctx, models.NewModule{
+		RouteID:      in.RouteID,
+		Code:         code,
+		Title:        title,
+		Description:  strings.TrimSpace(in.Description),
+		RequiresQuiz: in.RequiresQuiz,
+	})
+}
+
+func validModuleCode(code string) bool {
+	for _, r := range code {
+		if r >= 'A' && r <= 'Z' {
+			continue
+		}
+
+		if r >= '0' && r <= '9' {
+			continue
+		}
+
+		if r == '_' {
+			continue
+		}
+
+		return false
+	}
+
+	return true
 }
 
 func (s *Service) GetModule(ctx context.Context, id uuid.UUID) (ModuleDetails, error) {

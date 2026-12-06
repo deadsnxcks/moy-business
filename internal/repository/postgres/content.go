@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"moy-business/internal/domain"
 	"moy-business/internal/domain/models"
 	"moy-business/internal/repository/postgres/sqlcgen"
 )
@@ -517,4 +518,79 @@ func (r *Repository) SetLessonIndexStatus(
 		IndexError:  indexError,
 		Version:     int32(version),
 	})
+}
+
+func (r *Repository) FindFirstRouteID(ctx context.Context) (uuid.UUID, error) {
+	id, err := r.queries.FindFirstRouteID(ctx)
+	if err != nil {
+		return uuid.Nil, mapErr(err)
+	}
+
+	return id, nil
+}
+
+func (r *Repository) CreateModule(ctx context.Context, in models.NewModule) (models.Module, error) {
+	const op = "repository.postgres.CreateModule"
+
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return models.Module{}, fmt.Errorf("%s: begin: %w", op, err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	q := r.queries.WithTx(tx)
+
+	routeID := uuid.Nil
+	if in.RouteID != nil {
+		routeID = *in.RouteID
+	} else {
+		routeID, err = q.FindFirstRouteID(ctx)
+		if err != nil {
+			return models.Module{}, mapErr(err)
+		}
+	}
+
+	exists, err := q.ModuleCodeExists(ctx, sqlcgen.ModuleCodeExistsParams{
+		RouteID: routeID,
+		Code:    in.Code,
+	})
+	if err != nil {
+		return models.Module{}, err
+	}
+
+	if exists {
+		return models.Module{}, domain.ErrInvalidModule
+	}
+
+	order, err := q.NextModuleSortOrder(ctx, routeID)
+	if err != nil {
+		return models.Module{}, fmt.Errorf("%s: next order: %w", op, err)
+	}
+
+	row, err := q.CreateModule(ctx, sqlcgen.CreateModuleParams{
+		RouteID:      routeID,
+		Code:         in.Code,
+		Title:        in.Title,
+		Description:  in.Description,
+		SortOrder:    int32(order),
+		RequiresQuiz: in.RequiresQuiz,
+	})
+	if err != nil {
+		return models.Module{}, fmt.Errorf("%s: create: %w", op, err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return models.Module{}, fmt.Errorf("%s: commit: %w", op, err)
+	}
+
+	return models.Module{
+		ID:              row.ID,
+		RouteID:         row.RouteID,
+		Code:            row.Code,
+		Title:           row.Title,
+		Description:     row.Description,
+		SortOrder:       int(row.SortOrder),
+		IsPreOnboarding: row.IsPreOnboarding,
+		RequiresQuiz:    row.RequiresQuiz,
+	}, nil
 }

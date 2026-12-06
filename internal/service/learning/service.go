@@ -792,6 +792,11 @@ func (s *Service) loadState(
 		TotalSteps:     totalSteps,
 	}
 
+	if enrollment.Status == models.EnrollmentCompleted ||
+		enrollment.Status == models.EnrollmentPendingReview {
+		progress.CompletedSteps = progress.TotalSteps
+	}
+
 	return state, progress, nil
 }
 

@@ -55,6 +55,8 @@ func errorStatus(err error) (int, string, string) {
 		return http.StatusForbidden, "FORBIDDEN", "Действие запрещено"
 	case errors.Is(err, domain.ErrInvalidPosition):
 		return http.StatusUnprocessableEntity, "VALIDATION_ERROR", "Должность не найдена или не настроена"
+	case errors.Is(err, domain.ErrInvalidModule):
+		return http.StatusUnprocessableEntity, "VALIDATION_ERROR", "Некорректный модуль или код уже занят"
 	case errors.Is(err, domain.ErrInvalidLesson):
 		return http.StatusUnprocessableEntity, "VALIDATION_ERROR", "Некорректный урок"
 	case errors.Is(err, domain.ErrInvalidQuiz):

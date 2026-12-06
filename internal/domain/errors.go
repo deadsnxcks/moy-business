@@ -9,6 +9,7 @@ var (
 	ErrSessionRevoked                = errors.New("session revoked")
 	ErrInvitationInvalid             = errors.New("invitation invalid")
 	ErrInvalidPosition               = errors.New("invalid position")
+	ErrInvalidModule                 = errors.New("invalid module")
 	ErrInvalidLesson                 = errors.New("invalid lesson")
 	ErrInvalidQuiz                   = errors.New("invalid quiz")
 	ErrUnsupportedFileType           = errors.New("unsupported file type")

@@ -15,6 +15,7 @@ import (
 
 type Service interface {
 	ListModules(ctx context.Context) ([]models.Module, error)
+	CreateModule(ctx context.Context, in contentsvc.ModuleInput) (models.Module, error)
 	GetModule(ctx context.Context, id uuid.UUID) (contentsvc.ModuleDetails, error)
 	ListLessons(ctx context.Context, moduleID uuid.UUID) ([]models.Lesson, error)
 	CreateLesson(ctx context.Context, moduleID uuid.UUID, in contentsvc.LessonInput) (models.Lesson, error)
@@ -73,6 +74,14 @@ type moduleDetailsResponse struct {
 	moduleDTO
 	Lessons []lessonDTO     `json:"lessons"`
 	Quiz    *quizSummaryDTO `json:"quiz"`
+}
+
+type createModuleRequest struct {
+	Code         string  `json:"code" binding:"required"`
+	Title        string  `json:"title" binding:"required"`
+	Description  string  `json:"description"`
+	RequiresQuiz *bool   `json:"requires_quiz"`
+	RouteID      *string `json:"route_id"`
 }
 
 type lessonRequest struct {
@@ -143,6 +152,47 @@ func (h *Handler) ListModules(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, items)
+}
+
+func (h *Handler) CreateModule(c *gin.Context) {
+	var req createModuleRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		httpx.RespondValidation(c)
+
+		return
+	}
+
+	requiresQuiz := true
+	if req.RequiresQuiz != nil {
+		requiresQuiz = *req.RequiresQuiz
+	}
+
+	input := contentsvc.ModuleInput{
+		Code:         req.Code,
+		Title:        req.Title,
+		Description:  req.Description,
+		RequiresQuiz: requiresQuiz,
+	}
+
+	if req.RouteID != nil && *req.RouteID != "" {
+		routeID, err := uuid.Parse(*req.RouteID)
+		if err != nil {
+			httpx.RespondValidation(c)
+
+			return
+		}
+
+		input.RouteID = &routeID
+	}
+
+	module, err := h.svc.CreateModule(c.Request.Context(), input)
+	if err != nil {
+		httpx.RespondError(c, err)
+
+		return
+	}
+
+	c.JSON(http.StatusCreated, toModuleDTO(module))
 }
 
 func (h *Handler) GetModule(c *gin.Context) {

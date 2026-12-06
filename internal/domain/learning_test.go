@@ -209,3 +209,29 @@ func TestBuildRouteCredentialsOverrideLaterModule(t *testing.T) {
 		t.Fatalf("next step = %+v, want CREDENTIALS", view.NextStep)
 	}
 }
+
+func TestBuildRouteNoNextStepWhenCompleted(t *testing.T) {
+	pre := testModule("PRE_ONBOARDING", 0)
+	pre.IsPreOnboarding = true
+	next := testModule("COMPANY", 1)
+	preLesson := testLesson(pre.ID, 1)
+	nextLesson := testLesson(next.ID, 1)
+
+	state := LearningState{
+		Enrollment:          models.Enrollment{Status: models.EnrollmentCompleted},
+		ModuleOrder:         []models.Module{pre, next},
+		Lessons:             map[uuid.UUID][]models.Lesson{pre.ID: {preLesson}, next.ID: {nextLesson}},
+		Quizzes:             map[uuid.UUID]*models.QuizSummary{},
+		Progress:            map[uuid.UUID]ProgressState{pre.ID: {Progress: completedProgress(1), CompletedEver: true}},
+		CompletedLessons:    map[uuid.UUID]bool{preLesson.ID: true},
+		AcknowledgedVersion: map[uuid.UUID]int{},
+		QuizPassed:          map[uuid.UUID]bool{},
+		NeedsCredentials:    false,
+	}
+
+	view := BuildRoute(state)
+
+	if view.NextStep != nil {
+		t.Fatalf("next step = %+v, want nil for completed enrollment", view.NextStep)
+	}
+}

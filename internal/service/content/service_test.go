@@ -379,3 +379,67 @@ func (f *fakeContentRepo) SetLessonIndexStatus(
 ) error {
 	return nil
 }
+
+func (f *fakeContentRepo) FindFirstRouteID(_ context.Context) (uuid.UUID, error) {
+	return uuid.New(), nil
+}
+
+func (f *fakeContentRepo) CreateModule(_ context.Context, in models.NewModule) (models.Module, error) {
+	routeID := uuid.New()
+	if in.RouteID != nil {
+		routeID = *in.RouteID
+	}
+
+	return models.Module{
+		ID:           uuid.New(),
+		RouteID:      routeID,
+		Code:         in.Code,
+		Title:        in.Title,
+		Description:  in.Description,
+		RequiresQuiz: in.RequiresQuiz,
+	}, nil
+}
+
+func TestCreateModuleNormalizesCode(t *testing.T) {
+	repo, files, _, _ := contentFixture()
+	svc := New(repo, files, nil, nil)
+
+	module, err := svc.CreateModule(context.Background(), ModuleInput{
+		Code:         "  service  ",
+		Title:        "Сервис и поддержка",
+		RequiresQuiz: true,
+	})
+	if err != nil {
+		t.Fatalf("create module: %v", err)
+	}
+
+	if module.Code != "SERVICE" {
+		t.Fatalf("code = %q, want SERVICE", module.Code)
+	}
+	if !module.RequiresQuiz {
+		t.Fatal("requires_quiz must be true")
+	}
+}
+
+func TestCreateModuleRejectsInvalidCode(t *testing.T) {
+	repo, files, _, _ := contentFixture()
+	svc := New(repo, files, nil, nil)
+
+	_, err := svc.CreateModule(context.Background(), ModuleInput{
+		Code:  "bad code",
+		Title: "Модуль",
+	})
+	if !errors.Is(err, domain.ErrInvalidModule) {
+		t.Fatalf("err = %v, want ErrInvalidModule", err)
+	}
+}
+
+func TestCreateModuleRejectsEmptyTitle(t *testing.T) {
+	repo, files, _, _ := contentFixture()
+	svc := New(repo, files, nil, nil)
+
+	_, err := svc.CreateModule(context.Background(), ModuleInput{Code: "TEAM2"})
+	if !errors.Is(err, domain.ErrInvalidModule) {
+		t.Fatalf("err = %v, want ErrInvalidModule", err)
+	}
+}

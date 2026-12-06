@@ -50,6 +50,14 @@ type Lesson struct {
 	UpdatedAt               time.Time
 }
 
+type NewModule struct {
+	RouteID      *uuid.UUID
+	Code         string
+	Title        string
+	Description  string
+	RequiresQuiz bool
+}
+
 type NewLesson struct {
 	ModuleID                uuid.UUID
 	Title                   string

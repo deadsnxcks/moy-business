@@ -140,6 +140,44 @@ func (q *Queries) CreateLessonVersion(ctx context.Context, arg CreateLessonVersi
 	return err
 }
 
+const createModule = `-- name: CreateModule :one
+INSERT INTO modules (route_id, code, title, description, sort_order, is_pre_onboarding, requires_quiz)
+VALUES ($1, $2, $3, $4, $5, false, $6)
+RETURNING id, route_id, code, title, description, sort_order, is_pre_onboarding, requires_quiz
+`
+
+type CreateModuleParams struct {
+	RouteID      uuid.UUID
+	Code         string
+	Title        string
+	Description  string
+	SortOrder    int32
+	RequiresQuiz bool
+}
+
+func (q *Queries) CreateModule(ctx context.Context, arg CreateModuleParams) (Module, error) {
+	row := q.db.QueryRow(ctx, createModule,
+		arg.RouteID,
+		arg.Code,
+		arg.Title,
+		arg.Description,
+		arg.SortOrder,
+		arg.RequiresQuiz,
+	)
+	var i Module
+	err := row.Scan(
+		&i.ID,
+		&i.RouteID,
+		&i.Code,
+		&i.Title,
+		&i.Description,
+		&i.SortOrder,
+		&i.IsPreOnboarding,
+		&i.RequiresQuiz,
+	)
+	return i, err
+}
+
 const createQuestion = `-- name: CreateQuestion :one
 INSERT INTO questions (quiz_id, text, explanation, lesson_id, sort_order)
 VALUES ($1, $2, $3, $4, $5)
@@ -258,6 +296,17 @@ WHERE quiz_id = $1
 func (q *Queries) DeleteQuestionsByQuizID(ctx context.Context, quizID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteQuestionsByQuizID, quizID)
 	return err
+}
+
+const findFirstRouteID = `-- name: FindFirstRouteID :one
+SELECT id FROM routes ORDER BY id LIMIT 1
+`
+
+func (q *Queries) FindFirstRouteID(ctx context.Context) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, findFirstRouteID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const findLessonByID = `-- name: FindLessonByID :one
@@ -633,6 +682,24 @@ func (q *Queries) ListQuestionsByQuizID(ctx context.Context, quizID uuid.UUID) (
 	return items, nil
 }
 
+const moduleCodeExists = `-- name: ModuleCodeExists :one
+SELECT EXISTS (
+    SELECT 1 FROM modules WHERE route_id = $1 AND code = $2
+)
+`
+
+type ModuleCodeExistsParams struct {
+	RouteID uuid.UUID
+	Code    string
+}
+
+func (q *Queries) ModuleCodeExists(ctx context.Context, arg ModuleCodeExistsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, moduleCodeExists, arg.RouteID, arg.Code)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const nextLessonSortOrder = `-- name: NextLessonSortOrder :one
 SELECT COALESCE(MAX(sort_order), 0) + 1
 FROM lessons
@@ -641,6 +708,19 @@ WHERE module_id = $1 AND deleted_at IS NULL
 
 func (q *Queries) NextLessonSortOrder(ctx context.Context, moduleID uuid.UUID) (int32, error) {
 	row := q.db.QueryRow(ctx, nextLessonSortOrder, moduleID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const nextModuleSortOrder = `-- name: NextModuleSortOrder :one
+SELECT COALESCE(max(sort_order), -1) + 1
+FROM modules
+WHERE route_id = $1
+`
+
+func (q *Queries) NextModuleSortOrder(ctx context.Context, routeID uuid.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, nextModuleSortOrder, routeID)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err

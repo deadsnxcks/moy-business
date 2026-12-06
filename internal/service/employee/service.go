@@ -111,6 +111,11 @@ func (s *Service) List(ctx context.Context) ([]WithProgress, error) {
 			return nil, err
 		}
 
+		if employee.Enrollment.Status == models.EnrollmentCompleted ||
+			employee.Enrollment.Status == models.EnrollmentPendingReview {
+			progress.CompletedSteps = progress.TotalSteps
+		}
+
 		result = append(result, WithProgress{
 			Employee: employee,
 			Progress: progress,

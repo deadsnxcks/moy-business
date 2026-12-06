@@ -7,6 +7,24 @@ FROM modules m
 LEFT JOIN quizzes q ON q.module_id = m.id
 ORDER BY m.sort_order;
 
+-- name: FindFirstRouteID :one
+SELECT id FROM routes ORDER BY id LIMIT 1;
+
+-- name: NextModuleSortOrder :one
+SELECT COALESCE(max(sort_order), -1) + 1
+FROM modules
+WHERE route_id = $1;
+
+-- name: ModuleCodeExists :one
+SELECT EXISTS (
+    SELECT 1 FROM modules WHERE route_id = $1 AND code = $2
+);
+
+-- name: CreateModule :one
+INSERT INTO modules (route_id, code, title, description, sort_order, is_pre_onboarding, requires_quiz)
+VALUES ($1, $2, $3, $4, $5, false, $6)
+RETURNING id, route_id, code, title, description, sort_order, is_pre_onboarding, requires_quiz;
+
 -- name: FindModuleByID :one
 SELECT m.id, m.route_id, m.code, m.title, m.description, m.sort_order,
        m.is_pre_onboarding, m.requires_quiz,
