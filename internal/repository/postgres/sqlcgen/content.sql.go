@@ -278,6 +278,77 @@ func (q *Queries) DeleteLessonImages(ctx context.Context, arg DeleteLessonImages
 	return err
 }
 
+const deleteModule = `-- name: DeleteModule :exec
+DELETE FROM modules WHERE id = $1
+`
+
+func (q *Queries) DeleteModule(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteModule, id)
+	return err
+}
+
+const deleteModuleLessonImages = `-- name: DeleteModuleLessonImages :exec
+DELETE FROM lesson_images
+WHERE lesson_id IN (SELECT id FROM lessons WHERE module_id = $1)
+`
+
+func (q *Queries) DeleteModuleLessonImages(ctx context.Context, moduleID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteModuleLessonImages, moduleID)
+	return err
+}
+
+const deleteModuleLessonVersions = `-- name: DeleteModuleLessonVersions :exec
+DELETE FROM lesson_versions
+WHERE lesson_id IN (SELECT id FROM lessons WHERE module_id = $1)
+`
+
+func (q *Queries) DeleteModuleLessonVersions(ctx context.Context, moduleID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteModuleLessonVersions, moduleID)
+	return err
+}
+
+const deleteModuleLessons = `-- name: DeleteModuleLessons :exec
+DELETE FROM lessons WHERE module_id = $1
+`
+
+func (q *Queries) DeleteModuleLessons(ctx context.Context, moduleID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteModuleLessons, moduleID)
+	return err
+}
+
+const deleteModuleQuestionOptions = `-- name: DeleteModuleQuestionOptions :exec
+DELETE FROM question_options
+WHERE question_id IN (
+    SELECT q.id FROM questions q
+    JOIN quizzes z ON z.id = q.quiz_id
+    WHERE z.module_id = $1
+)
+`
+
+func (q *Queries) DeleteModuleQuestionOptions(ctx context.Context, moduleID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteModuleQuestionOptions, moduleID)
+	return err
+}
+
+const deleteModuleQuestions = `-- name: DeleteModuleQuestions :exec
+DELETE FROM questions
+WHERE quiz_id IN (SELECT id FROM quizzes WHERE module_id = $1)
+`
+
+func (q *Queries) DeleteModuleQuestions(ctx context.Context, moduleID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteModuleQuestions, moduleID)
+	return err
+}
+
+const deleteModuleQuizzes = `-- name: DeleteModuleQuizzes :exec
+DELETE FROM quizzes WHERE module_id = $1
+`
+
+func (q *Queries) DeleteModuleQuizzes(ctx context.Context, moduleID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteModuleQuizzes, moduleID)
+	return err
+}
+
 const deleteQuestionOptionsByQuizID = `-- name: DeleteQuestionOptionsByQuizID :exec
 DELETE FROM question_options
 WHERE question_id IN (SELECT id FROM questions WHERE quiz_id = $1)
@@ -700,6 +771,52 @@ func (q *Queries) ModuleCodeExists(ctx context.Context, arg ModuleCodeExistsPara
 	return exists, err
 }
 
+const moduleCodeTaken = `-- name: ModuleCodeTaken :one
+SELECT EXISTS (
+    SELECT 1 FROM modules WHERE route_id = $1 AND code = $2 AND id <> $3
+)
+`
+
+type ModuleCodeTakenParams struct {
+	RouteID uuid.UUID
+	Code    string
+	ID      uuid.UUID
+}
+
+func (q *Queries) ModuleCodeTaken(ctx context.Context, arg ModuleCodeTakenParams) (bool, error) {
+	row := q.db.QueryRow(ctx, moduleCodeTaken, arg.RouteID, arg.Code, arg.ID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const moduleDependencies = `-- name: ModuleDependencies :one
+SELECT
+    (SELECT count(*) FROM lessons l WHERE l.module_id = $1) AS lesson_count,
+    (SELECT count(*) FROM quizzes z WHERE z.module_id = $1) AS quiz_count,
+    (SELECT count(*) FROM module_progress mp WHERE mp.module_id = $1) AS progress_count,
+    (SELECT count(*) FROM adaptation_decisions d WHERE d.module_id = $1) AS decision_count
+`
+
+type ModuleDependenciesRow struct {
+	LessonCount   int64
+	QuizCount     int64
+	ProgressCount int64
+	DecisionCount int64
+}
+
+func (q *Queries) ModuleDependencies(ctx context.Context, moduleID uuid.UUID) (ModuleDependenciesRow, error) {
+	row := q.db.QueryRow(ctx, moduleDependencies, moduleID)
+	var i ModuleDependenciesRow
+	err := row.Scan(
+		&i.LessonCount,
+		&i.QuizCount,
+		&i.ProgressCount,
+		&i.DecisionCount,
+	)
+	return i, err
+}
+
 const nextLessonSortOrder = `-- name: NextLessonSortOrder :one
 SELECT COALESCE(MAX(sort_order), 0) + 1
 FROM lessons
@@ -850,6 +967,43 @@ func (q *Queries) UpdateLesson(ctx context.Context, arg UpdateLessonParams) (Upd
 		&i.IndexStatus,
 		&i.IndexError,
 		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const updateModule = `-- name: UpdateModule :one
+UPDATE modules
+SET code = $2, title = $3, description = $4, requires_quiz = $5
+WHERE id = $1
+RETURNING id, route_id, code, title, description, sort_order, is_pre_onboarding, requires_quiz
+`
+
+type UpdateModuleParams struct {
+	ID           uuid.UUID
+	Code         string
+	Title        string
+	Description  string
+	RequiresQuiz bool
+}
+
+func (q *Queries) UpdateModule(ctx context.Context, arg UpdateModuleParams) (Module, error) {
+	row := q.db.QueryRow(ctx, updateModule,
+		arg.ID,
+		arg.Code,
+		arg.Title,
+		arg.Description,
+		arg.RequiresQuiz,
+	)
+	var i Module
+	err := row.Scan(
+		&i.ID,
+		&i.RouteID,
+		&i.Code,
+		&i.Title,
+		&i.Description,
+		&i.SortOrder,
+		&i.IsPreOnboarding,
+		&i.RequiresQuiz,
 	)
 	return i, err
 }

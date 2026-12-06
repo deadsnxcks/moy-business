@@ -116,6 +116,8 @@ func New(
 
 			admin.GET("/admin/modules", contentHandler.ListModules)
 			admin.POST("/admin/modules", contentHandler.CreateModule)
+			admin.PATCH("/admin/modules/:id", contentHandler.UpdateModule)
+			admin.DELETE("/admin/modules/:id", contentHandler.DeleteModule)
 			admin.GET("/admin/modules/:id", contentHandler.GetModule)
 			admin.POST("/admin/modules/:id/lessons", contentHandler.CreateLesson)
 			admin.PATCH("/admin/modules/:id/lessons/order", contentHandler.ReorderLessons)

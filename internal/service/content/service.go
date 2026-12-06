@@ -19,6 +19,8 @@ type Repository interface {
 	FindModuleByID(ctx context.Context, id uuid.UUID) (models.Module, error)
 	FindFirstRouteID(ctx context.Context) (uuid.UUID, error)
 	CreateModule(ctx context.Context, in models.NewModule) (models.Module, error)
+	UpdateModule(ctx context.Context, id uuid.UUID, in models.NewModule) (models.Module, error)
+	DeleteModule(ctx context.Context, id uuid.UUID) error
 	ListLessonsByModule(ctx context.Context, moduleID uuid.UUID) ([]models.Lesson, error)
 	FindLessonByID(ctx context.Context, id uuid.UUID) (models.Lesson, error)
 	CreateLesson(ctx context.Context, in models.NewLesson) (models.Lesson, error)
@@ -99,6 +101,26 @@ func (s *Service) CreateModule(ctx context.Context, in ModuleInput) (models.Modu
 		Description:  strings.TrimSpace(in.Description),
 		RequiresQuiz: in.RequiresQuiz,
 	})
+}
+
+func (s *Service) UpdateModule(ctx context.Context, id uuid.UUID, in ModuleInput) (models.Module, error) {
+	code := strings.ToUpper(strings.TrimSpace(in.Code))
+	title := strings.TrimSpace(in.Title)
+
+	if code == "" || title == "" || !validModuleCode(code) {
+		return models.Module{}, domain.ErrInvalidModule
+	}
+
+	return s.repo.UpdateModule(ctx, id, models.NewModule{
+		Code:         code,
+		Title:        title,
+		Description:  strings.TrimSpace(in.Description),
+		RequiresQuiz: in.RequiresQuiz,
+	})
+}
+
+func (s *Service) DeleteModule(ctx context.Context, id uuid.UUID) error {
+	return s.repo.DeleteModule(ctx, id)
 }
 
 func validModuleCode(code string) bool {

@@ -10,6 +10,7 @@ var (
 	ErrInvitationInvalid             = errors.New("invitation invalid")
 	ErrInvalidPosition               = errors.New("invalid position")
 	ErrInvalidModule                 = errors.New("invalid module")
+	ErrModuleNotEmpty                = errors.New("module is not empty")
 	ErrInvalidLesson                 = errors.New("invalid lesson")
 	ErrInvalidQuiz                   = errors.New("invalid quiz")
 	ErrUnsupportedFileType           = errors.New("unsupported file type")

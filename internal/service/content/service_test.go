@@ -443,3 +443,55 @@ func TestCreateModuleRejectsEmptyTitle(t *testing.T) {
 		t.Fatalf("err = %v, want ErrInvalidModule", err)
 	}
 }
+
+func (f *fakeContentRepo) UpdateModule(_ context.Context, id uuid.UUID, in models.NewModule) (models.Module, error) {
+	module, ok := f.modules[id]
+	if !ok {
+		return models.Module{}, domain.ErrNotFound
+	}
+
+	module.Code = in.Code
+	module.Title = in.Title
+	module.Description = in.Description
+	module.RequiresQuiz = in.RequiresQuiz
+	f.modules[id] = module
+
+	return module, nil
+}
+
+func (f *fakeContentRepo) DeleteModule(_ context.Context, id uuid.UUID) error {
+	delete(f.modules, id)
+
+	return nil
+}
+
+func TestUpdateModuleNormalizesCode(t *testing.T) {
+	repo, files, moduleID, _ := contentFixture()
+	svc := New(repo, files, nil, nil)
+
+	module, err := svc.UpdateModule(context.Background(), moduleID, ModuleInput{
+		Code:         " company_2 ",
+		Title:        "Компания 2",
+		RequiresQuiz: true,
+	})
+	if err != nil {
+		t.Fatalf("update module: %v", err)
+	}
+
+	if module.Code != "COMPANY_2" {
+		t.Fatalf("code = %q, want COMPANY_2", module.Code)
+	}
+}
+
+func TestUpdateModuleRejectsInvalidCode(t *testing.T) {
+	repo, files, moduleID, _ := contentFixture()
+	svc := New(repo, files, nil, nil)
+
+	_, err := svc.UpdateModule(context.Background(), moduleID, ModuleInput{
+		Code:  "bad-code",
+		Title: "Модуль",
+	})
+	if !errors.Is(err, domain.ErrInvalidModule) {
+		t.Fatalf("err = %v, want ErrInvalidModule", err)
+	}
+}

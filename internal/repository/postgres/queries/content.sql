@@ -25,6 +25,27 @@ INSERT INTO modules (route_id, code, title, description, sort_order, is_pre_onbo
 VALUES ($1, $2, $3, $4, $5, false, $6)
 RETURNING id, route_id, code, title, description, sort_order, is_pre_onboarding, requires_quiz;
 
+-- name: UpdateModule :one
+UPDATE modules
+SET code = $2, title = $3, description = $4, requires_quiz = $5
+WHERE id = $1
+RETURNING id, route_id, code, title, description, sort_order, is_pre_onboarding, requires_quiz;
+
+-- name: ModuleCodeTaken :one
+SELECT EXISTS (
+    SELECT 1 FROM modules WHERE route_id = $1 AND code = $2 AND id <> $3
+);
+
+-- name: ModuleDependencies :one
+SELECT
+    (SELECT count(*) FROM lessons l WHERE l.module_id = $1) AS lesson_count,
+    (SELECT count(*) FROM quizzes z WHERE z.module_id = $1) AS quiz_count,
+    (SELECT count(*) FROM module_progress mp WHERE mp.module_id = $1) AS progress_count,
+    (SELECT count(*) FROM adaptation_decisions d WHERE d.module_id = $1) AS decision_count;
+
+-- name: DeleteModule :exec
+DELETE FROM modules WHERE id = $1;
+
 -- name: FindModuleByID :one
 SELECT m.id, m.route_id, m.code, m.title, m.description, m.sort_order,
        m.is_pre_onboarding, m.requires_quiz,
@@ -182,3 +203,29 @@ WHERE module_id = $1 AND deleted_at IS NULL;
 UPDATE lessons
 SET index_status = $2, index_error = $3, updated_at = now()
 WHERE id = $1 AND version = $4 AND deleted_at IS NULL;
+
+-- name: DeleteModuleQuestionOptions :exec
+DELETE FROM question_options
+WHERE question_id IN (
+    SELECT q.id FROM questions q
+    JOIN quizzes z ON z.id = q.quiz_id
+    WHERE z.module_id = $1
+);
+
+-- name: DeleteModuleQuestions :exec
+DELETE FROM questions
+WHERE quiz_id IN (SELECT id FROM quizzes WHERE module_id = $1);
+
+-- name: DeleteModuleQuizzes :exec
+DELETE FROM quizzes WHERE module_id = $1;
+
+-- name: DeleteModuleLessonImages :exec
+DELETE FROM lesson_images
+WHERE lesson_id IN (SELECT id FROM lessons WHERE module_id = $1);
+
+-- name: DeleteModuleLessonVersions :exec
+DELETE FROM lesson_versions
+WHERE lesson_id IN (SELECT id FROM lessons WHERE module_id = $1);
+
+-- name: DeleteModuleLessons :exec
+DELETE FROM lessons WHERE module_id = $1;

@@ -16,6 +16,8 @@ import (
 type Service interface {
 	ListModules(ctx context.Context) ([]models.Module, error)
 	CreateModule(ctx context.Context, in contentsvc.ModuleInput) (models.Module, error)
+	UpdateModule(ctx context.Context, id uuid.UUID, in contentsvc.ModuleInput) (models.Module, error)
+	DeleteModule(ctx context.Context, id uuid.UUID) error
 	GetModule(ctx context.Context, id uuid.UUID) (contentsvc.ModuleDetails, error)
 	ListLessons(ctx context.Context, moduleID uuid.UUID) ([]models.Lesson, error)
 	CreateLesson(ctx context.Context, moduleID uuid.UUID, in contentsvc.LessonInput) (models.Lesson, error)
@@ -82,6 +84,13 @@ type createModuleRequest struct {
 	Description  string  `json:"description"`
 	RequiresQuiz *bool   `json:"requires_quiz"`
 	RouteID      *string `json:"route_id"`
+}
+
+type updateModuleRequest struct {
+	Code         string `json:"code" binding:"required"`
+	Title        string `json:"title" binding:"required"`
+	Description  string `json:"description"`
+	RequiresQuiz bool   `json:"requires_quiz"`
 }
 
 type lessonRequest struct {
@@ -193,6 +202,49 @@ func (h *Handler) CreateModule(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusCreated, toModuleDTO(module))
+}
+
+func (h *Handler) UpdateModule(c *gin.Context) {
+	id, ok := httpx.ParseUUIDParam(c, "id")
+	if !ok {
+		return
+	}
+
+	var req updateModuleRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		httpx.RespondValidation(c)
+
+		return
+	}
+
+	module, err := h.svc.UpdateModule(c.Request.Context(), id, contentsvc.ModuleInput{
+		Code:         req.Code,
+		Title:        req.Title,
+		Description:  req.Description,
+		RequiresQuiz: req.RequiresQuiz,
+	})
+	if err != nil {
+		httpx.RespondError(c, err)
+
+		return
+	}
+
+	c.JSON(http.StatusOK, toModuleDTO(module))
+}
+
+func (h *Handler) DeleteModule(c *gin.Context) {
+	id, ok := httpx.ParseUUIDParam(c, "id")
+	if !ok {
+		return
+	}
+
+	if err := h.svc.DeleteModule(c.Request.Context(), id); err != nil {
+		httpx.RespondError(c, err)
+
+		return
+	}
+
+	c.Status(http.StatusNoContent)
 }
 
 func (h *Handler) GetModule(c *gin.Context) {

@@ -594,3 +594,128 @@ func (r *Repository) CreateModule(ctx context.Context, in models.NewModule) (mod
 		RequiresQuiz:    row.RequiresQuiz,
 	}, nil
 }
+
+func (r *Repository) UpdateModule(ctx context.Context, id uuid.UUID, in models.NewModule) (models.Module, error) {
+	const op = "repository.postgres.UpdateModule"
+
+	module, err := r.FindModuleByID(ctx, id)
+	if err != nil {
+		return models.Module{}, err
+	}
+
+	if module.IsPreOnboarding && module.Code != in.Code {
+		return models.Module{}, domain.ErrInvalidModule
+	}
+
+	if !in.RequiresQuiz {
+		quiz, err := r.FindQuizByModuleID(ctx, id)
+		if err != nil {
+			return models.Module{}, err
+		}
+
+		if quiz != nil {
+			return models.Module{}, domain.ErrInvalidModule
+		}
+	}
+
+	taken, err := r.queries.ModuleCodeTaken(ctx, sqlcgen.ModuleCodeTakenParams{
+		RouteID: module.RouteID,
+		Code:    in.Code,
+		ID:      id,
+	})
+	if err != nil {
+		return models.Module{}, err
+	}
+
+	if taken {
+		return models.Module{}, domain.ErrInvalidModule
+	}
+
+	row, err := r.queries.UpdateModule(ctx, sqlcgen.UpdateModuleParams{
+		ID:           id,
+		Code:         in.Code,
+		Title:        in.Title,
+		Description:  in.Description,
+		RequiresQuiz: in.RequiresQuiz,
+	})
+	if err != nil {
+		return models.Module{}, fmt.Errorf("%s: update: %w", op, err)
+	}
+
+	return models.Module{
+		ID:              row.ID,
+		RouteID:         row.RouteID,
+		Code:            row.Code,
+		Title:           row.Title,
+		Description:     row.Description,
+		SortOrder:       int(row.SortOrder),
+		IsPreOnboarding: row.IsPreOnboarding,
+		RequiresQuiz:    row.RequiresQuiz,
+		LessonCount:     module.LessonCount,
+		QuizID:          module.QuizID,
+	}, nil
+}
+
+func (r *Repository) DeleteModule(ctx context.Context, id uuid.UUID) error {
+	const op = "repository.postgres.DeleteModule"
+
+	module, err := r.FindModuleByID(ctx, id)
+	if err != nil {
+		return err
+	}
+
+	if module.IsPreOnboarding {
+		return domain.ErrInvalidModule
+	}
+
+	deps, err := r.queries.ModuleDependencies(ctx, id)
+	if err != nil {
+		return err
+	}
+
+	if deps.ProgressCount > 0 || deps.DecisionCount > 0 {
+		return domain.ErrModuleNotEmpty
+	}
+
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("%s: begin: %w", op, err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	q := r.queries.WithTx(tx)
+
+	if err := q.DeleteModuleQuestionOptions(ctx, id); err != nil {
+		return fmt.Errorf("%s: delete options: %w", op, err)
+	}
+
+	if err := q.DeleteModuleQuestions(ctx, id); err != nil {
+		return fmt.Errorf("%s: delete questions: %w", op, err)
+	}
+
+	if err := q.DeleteModuleQuizzes(ctx, id); err != nil {
+		return fmt.Errorf("%s: delete quizzes: %w", op, err)
+	}
+
+	if err := q.DeleteModuleLessonImages(ctx, id); err != nil {
+		return fmt.Errorf("%s: delete lesson images: %w", op, err)
+	}
+
+	if err := q.DeleteModuleLessonVersions(ctx, id); err != nil {
+		return fmt.Errorf("%s: delete lesson versions: %w", op, err)
+	}
+
+	if err := q.DeleteModuleLessons(ctx, id); err != nil {
+		return fmt.Errorf("%s: delete lessons: %w", op, err)
+	}
+
+	if err := q.DeleteModule(ctx, id); err != nil {
+		return fmt.Errorf("%s: delete module: %w", op, err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("%s: commit: %w", op, err)
+	}
+
+	return nil
+}
