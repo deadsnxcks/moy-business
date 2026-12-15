@@ -32,13 +32,25 @@ curl -s localhost:8080/health
 # {"db":"ok","status":"ok"}
 ```
 
-## Полностью в Docker
+## Полностью в Docker — одна команда
 
 ```bash
 docker compose up --build
 ```
 
-Postgres доступен на `localhost:5433`, backend — на `localhost:8080`.
+Одна команда поднимает всё: Postgres, применение миграций, импорт
+`demo-data/` (уроки, тесты, PDF) и API. Повторный запуск безопасен:
+миграции идемпотентны, сид не создаёт дублей и восстанавливает файлы.
+
+После старта:
+- API: `http://localhost:8080/api/v1`
+- Health: `http://localhost:8080/health`
+- Админ: `admin@stell-demo.example` / `admin123`
+- Postgres: `localhost:5433`
+
+Если рядом запущен AI-сервис, укажи `AI_SERVICE_URL` и `AI_INTERNAL_TOKEN` в
+`.env` (по умолчанию `http://host.docker.internal:8000`). Без него остальное
+работает, а чат отвечает `503 AI_UNAVAILABLE`.
 
 ## Демо-контент
 
