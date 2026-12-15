@@ -48,11 +48,11 @@ func New(ctx context.Context, log *slog.Logger, cfg *config.Config) (*App, error
 	fileService := file.New(db, cfg.Files.StorageDir, file.Limits{
 		MaxPDFBytes:   cfg.Files.MaxPDFBytes,
 		MaxImageBytes: cfg.Files.MaxImageBytes,
-	})
-	learningService := learning.New(db, cfg.App.CorporateEmailDomain)
-	quizService := quiz.New(db, learningService)
-	adminService := admin.New(db, learningService)
-	buddyService := buddy.New(db, aiClient)
+	}, log)
+	learningService := learning.New(db, cfg.App.CorporateEmailDomain, log)
+	quizService := quiz.New(db, learningService, log)
+	adminService := admin.New(db, learningService, log)
+	buddyService := buddy.New(db, aiClient, log)
 
 	httpServer := httpserver.New(
 		log,

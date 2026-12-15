@@ -102,6 +102,12 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (CreateResult, err
 		return CreateResult{}, err
 	}
 
+	s.log.InfoContext(ctx, "employee created",
+		slog.String("employee_id", created.User.ID.String()),
+		slog.String("enrollment_id", created.Enrollment.ID.String()),
+		slog.String("position_id", in.PositionID.String()),
+	)
+
 	return CreateResult{
 		Employee:            created,
 		InvitationToken:     raw,
@@ -131,6 +137,11 @@ func (s *Service) ReissueInvitation(ctx context.Context, userID uuid.UUID) (Reis
 	if err != nil {
 		return ReissueResult{}, err
 	}
+
+	s.log.InfoContext(ctx, "invitation reissued",
+		slog.String("employee_id", userID.String()),
+		slog.Time("expires_at", invitation.ExpiresAt),
+	)
 
 	return ReissueResult{
 		InvitationURL: s.frontendBaseURL + "/invite/" + raw,

@@ -3,6 +3,8 @@ package content
 import (
 	"context"
 	"errors"
+	"io"
+	"log/slog"
 	"testing"
 
 	"github.com/google/uuid"
@@ -172,7 +174,7 @@ func contentFixture() (*fakeContentRepo, *fakeFileRepo, uuid.UUID, uuid.UUID) {
 
 func TestCreateLessonRejectsEmptyArticle(t *testing.T) {
 	repo, files, moduleID, _ := contentFixture()
-	svc := New(repo, files, nil, nil)
+	svc := New(repo, files, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
 	empty := "   "
 	_, err := svc.CreateLesson(context.Background(), moduleID, LessonInput{
@@ -187,7 +189,7 @@ func TestCreateLessonRejectsEmptyArticle(t *testing.T) {
 
 func TestCreateLessonPDFRequiresPDFFile(t *testing.T) {
 	repo, files, moduleID, _ := contentFixture()
-	svc := New(repo, files, nil, nil)
+	svc := New(repo, files, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
 	fileID := uuid.New()
 	files.files[fileID] = models.File{ID: fileID, MimeType: "image/png"}
@@ -204,7 +206,7 @@ func TestCreateLessonPDFRequiresPDFFile(t *testing.T) {
 
 func TestCreateLessonArticle(t *testing.T) {
 	repo, files, moduleID, _ := contentFixture()
-	svc := New(repo, files, nil, nil)
+	svc := New(repo, files, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
 	content := "# История"
 	lesson, err := svc.CreateLesson(context.Background(), moduleID, LessonInput{
@@ -223,7 +225,7 @@ func TestCreateLessonArticle(t *testing.T) {
 
 func TestSaveQuizRejectsOfficeModule(t *testing.T) {
 	repo, files, _, officeID := contentFixture()
-	svc := New(repo, files, nil, nil)
+	svc := New(repo, files, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
 	_, err := svc.SaveQuiz(context.Background(), officeID, validQuiz())
 	if !errors.Is(err, domain.ErrInvalidQuiz) {
@@ -233,7 +235,7 @@ func TestSaveQuizRejectsOfficeModule(t *testing.T) {
 
 func TestSaveQuizRejectsEmptyQuestions(t *testing.T) {
 	repo, files, moduleID, _ := contentFixture()
-	svc := New(repo, files, nil, nil)
+	svc := New(repo, files, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
 	quiz := validQuiz()
 	quiz.Questions = nil
@@ -246,7 +248,7 @@ func TestSaveQuizRejectsEmptyQuestions(t *testing.T) {
 
 func TestSaveQuizRejectsTwoCorrectOptions(t *testing.T) {
 	repo, files, moduleID, _ := contentFixture()
-	svc := New(repo, files, nil, nil)
+	svc := New(repo, files, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
 	quiz := validQuiz()
 	quiz.Questions[0].Options[1].IsCorrect = true
@@ -259,7 +261,7 @@ func TestSaveQuizRejectsTwoCorrectOptions(t *testing.T) {
 
 func TestSaveQuizRejectsInvalidPassingScore(t *testing.T) {
 	repo, files, moduleID, _ := contentFixture()
-	svc := New(repo, files, nil, nil)
+	svc := New(repo, files, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
 	quiz := validQuiz()
 	quiz.PassingScore = 0
@@ -272,7 +274,7 @@ func TestSaveQuizRejectsInvalidPassingScore(t *testing.T) {
 
 func TestSaveQuizRejectsLessonFromAnotherModule(t *testing.T) {
 	repo, files, moduleID, _ := contentFixture()
-	svc := New(repo, files, nil, nil)
+	svc := New(repo, files, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
 	otherModuleID := uuid.New()
 	lessonID := uuid.New()
@@ -289,7 +291,7 @@ func TestSaveQuizRejectsLessonFromAnotherModule(t *testing.T) {
 
 func TestSaveQuizValid(t *testing.T) {
 	repo, files, moduleID, _ := contentFixture()
-	svc := New(repo, files, nil, nil)
+	svc := New(repo, files, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
 	lessonID := uuid.New()
 	repo.lessons[lessonID] = models.Lesson{ID: lessonID, ModuleID: moduleID}
@@ -309,7 +311,7 @@ func TestSaveQuizValid(t *testing.T) {
 
 func TestReorderRejectsIncompleteList(t *testing.T) {
 	repo, files, moduleID, _ := contentFixture()
-	svc := New(repo, files, nil, nil)
+	svc := New(repo, files, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
 	first := uuid.New()
 	second := uuid.New()
@@ -323,7 +325,7 @@ func TestReorderRejectsIncompleteList(t *testing.T) {
 
 func TestReorderRejectsDuplicates(t *testing.T) {
 	repo, files, moduleID, _ := contentFixture()
-	svc := New(repo, files, nil, nil)
+	svc := New(repo, files, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
 	first := uuid.New()
 	second := uuid.New()
@@ -337,7 +339,7 @@ func TestReorderRejectsDuplicates(t *testing.T) {
 
 func TestReorderValid(t *testing.T) {
 	repo, files, moduleID, _ := contentFixture()
-	svc := New(repo, files, nil, nil)
+	svc := New(repo, files, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
 	first := uuid.New()
 	second := uuid.New()
@@ -402,7 +404,7 @@ func (f *fakeContentRepo) CreateModule(_ context.Context, in models.NewModule) (
 
 func TestCreateModuleNormalizesCode(t *testing.T) {
 	repo, files, _, _ := contentFixture()
-	svc := New(repo, files, nil, nil)
+	svc := New(repo, files, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
 	module, err := svc.CreateModule(context.Background(), ModuleInput{
 		Code:         "  service  ",
@@ -423,7 +425,7 @@ func TestCreateModuleNormalizesCode(t *testing.T) {
 
 func TestCreateModuleRejectsInvalidCode(t *testing.T) {
 	repo, files, _, _ := contentFixture()
-	svc := New(repo, files, nil, nil)
+	svc := New(repo, files, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
 	_, err := svc.CreateModule(context.Background(), ModuleInput{
 		Code:  "bad code",
@@ -436,7 +438,7 @@ func TestCreateModuleRejectsInvalidCode(t *testing.T) {
 
 func TestCreateModuleRejectsEmptyTitle(t *testing.T) {
 	repo, files, _, _ := contentFixture()
-	svc := New(repo, files, nil, nil)
+	svc := New(repo, files, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
 	_, err := svc.CreateModule(context.Background(), ModuleInput{Code: "TEAM2"})
 	if !errors.Is(err, domain.ErrInvalidModule) {
@@ -471,7 +473,7 @@ func (f *fakeContentRepo) ReorderModules(_ context.Context, _ []uuid.UUID) error
 
 func TestUpdateModuleNormalizesCode(t *testing.T) {
 	repo, files, moduleID, _ := contentFixture()
-	svc := New(repo, files, nil, nil)
+	svc := New(repo, files, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
 	module, err := svc.UpdateModule(context.Background(), moduleID, ModuleInput{
 		Code:         " company_2 ",
@@ -489,7 +491,7 @@ func TestUpdateModuleNormalizesCode(t *testing.T) {
 
 func TestUpdateModuleRejectsInvalidCode(t *testing.T) {
 	repo, files, moduleID, _ := contentFixture()
-	svc := New(repo, files, nil, nil)
+	svc := New(repo, files, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
 	_, err := svc.UpdateModule(context.Background(), moduleID, ModuleInput{
 		Code:  "bad-code",

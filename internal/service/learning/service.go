@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
+	"log/slog"
 	"math/big"
 	"strings"
 
@@ -12,6 +13,7 @@ import (
 
 	"moy-business/internal/domain"
 	"moy-business/internal/domain/models"
+	"moy-business/pkg/logger/sl"
 )
 
 type Repository interface {
@@ -43,6 +45,7 @@ type Repository interface {
 type Service struct {
 	repo        Repository
 	emailDomain string
+	log         *slog.Logger
 }
 
 type LessonItem struct {
@@ -113,10 +116,15 @@ type Credentials struct {
 	Password string
 }
 
-func New(repo Repository, emailDomain string) *Service {
+func New(repo Repository, emailDomain string, log *slog.Logger) *Service {
+	if log == nil {
+		log = slog.Default()
+	}
+
 	return &Service{
 		repo:        repo,
 		emailDomain: strings.TrimPrefix(emailDomain, "@"),
+		log:         log,
 	}
 }
 
@@ -301,6 +309,12 @@ func (s *Service) Complete(ctx context.Context, authCtx models.AuthContext, less
 		return StepResult{}, err
 	}
 
+	s.log.InfoContext(ctx, "lesson completed",
+		slog.String("user_id", authCtx.User.ID.String()),
+		slog.String("lesson_id", lesson.ID.String()),
+		slog.String("module_id", module.ID.String()),
+	)
+
 	return s.stepResult(ctx, authCtx, lessonID)
 }
 
@@ -363,6 +377,12 @@ func (s *Service) Acknowledge(
 	if err := s.finalize(ctx, state, module, moduleProgress); err != nil {
 		return StepResult{}, err
 	}
+
+	s.log.InfoContext(ctx, "document acknowledged",
+		slog.String("user_id", authCtx.User.ID.String()),
+		slog.String("lesson_id", lesson.ID.String()),
+		slog.Int("document_version", version),
+	)
 
 	return s.stepResult(ctx, authCtx, lessonID)
 }
@@ -441,6 +461,11 @@ func (s *Service) Credentials(ctx context.Context, authCtx models.AuthContext) (
 		return Credentials{}, err
 	}
 
+	s.log.InfoContext(ctx, "credentials issued",
+		slog.String("user_id", authCtx.User.ID.String()),
+		sl.Masked("email", email),
+	)
+
 	return Credentials{Email: email, Password: password}, nil
 }
 
@@ -512,6 +537,12 @@ func (s *Service) finalize(
 		if err := s.repo.CompleteModuleProgress(ctx, moduleProgress.ID, steps); err != nil {
 			return err
 		}
+
+		s.log.InfoContext(ctx, "module completed",
+			slog.String("module_id", module.ID.String()),
+			slog.String("module_progress_id", moduleProgress.ID.String()),
+			slog.Int("steps", steps),
+		)
 	}
 
 	allDone, err := s.repo.AreAllModulesCompleted(ctx, state.Enrollment.RouteID, state.Enrollment.ID)
@@ -521,7 +552,13 @@ func (s *Service) finalize(
 
 	if allDone && (state.Enrollment.Status == models.EnrollmentInProgress ||
 		state.Enrollment.Status == models.EnrollmentRework) {
-		return s.repo.UpdateEnrollmentStatus(ctx, state.Enrollment.ID, models.EnrollmentPendingReview)
+		if err := s.repo.UpdateEnrollmentStatus(ctx, state.Enrollment.ID, models.EnrollmentPendingReview); err != nil {
+			return err
+		}
+
+		s.log.InfoContext(ctx, "enrollment ready for review",
+			slog.String("enrollment_id", state.Enrollment.ID.String()),
+		)
 	}
 
 	return nil

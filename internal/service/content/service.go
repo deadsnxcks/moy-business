@@ -95,13 +95,23 @@ func (s *Service) CreateModule(ctx context.Context, in ModuleInput) (models.Modu
 		return models.Module{}, domain.ErrInvalidModule
 	}
 
-	return s.repo.CreateModule(ctx, models.NewModule{
+	module, err := s.repo.CreateModule(ctx, models.NewModule{
 		RouteID:      in.RouteID,
 		Code:         code,
 		Title:        title,
 		Description:  strings.TrimSpace(in.Description),
 		RequiresQuiz: in.RequiresQuiz,
 	})
+	if err != nil {
+		return models.Module{}, err
+	}
+
+	s.log.InfoContext(ctx, "module created",
+		slog.String("module_id", module.ID.String()),
+		slog.String("code", module.Code),
+	)
+
+	return module, nil
 }
 
 func (s *Service) UpdateModule(ctx context.Context, id uuid.UUID, in ModuleInput) (models.Module, error) {
@@ -112,16 +122,32 @@ func (s *Service) UpdateModule(ctx context.Context, id uuid.UUID, in ModuleInput
 		return models.Module{}, domain.ErrInvalidModule
 	}
 
-	return s.repo.UpdateModule(ctx, id, models.NewModule{
+	module, err := s.repo.UpdateModule(ctx, id, models.NewModule{
 		Code:         code,
 		Title:        title,
 		Description:  strings.TrimSpace(in.Description),
 		RequiresQuiz: in.RequiresQuiz,
 	})
+	if err != nil {
+		return models.Module{}, err
+	}
+
+	s.log.InfoContext(ctx, "module updated",
+		slog.String("module_id", module.ID.String()),
+		slog.String("code", module.Code),
+	)
+
+	return module, nil
 }
 
 func (s *Service) DeleteModule(ctx context.Context, id uuid.UUID) error {
-	return s.repo.DeleteModule(ctx, id)
+	if err := s.repo.DeleteModule(ctx, id); err != nil {
+		return err
+	}
+
+	s.log.InfoContext(ctx, "module deleted", slog.String("module_id", id.String()))
+
+	return nil
 }
 
 func (s *Service) ReorderModules(ctx context.Context, moduleIDs []uuid.UUID) error {
@@ -129,7 +155,13 @@ func (s *Service) ReorderModules(ctx context.Context, moduleIDs []uuid.UUID) err
 		return domain.ErrInvalidModule
 	}
 
-	return s.repo.ReorderModules(ctx, moduleIDs)
+	if err := s.repo.ReorderModules(ctx, moduleIDs); err != nil {
+		return err
+	}
+
+	s.log.InfoContext(ctx, "modules reordered", slog.Int("count", len(moduleIDs)))
+
+	return nil
 }
 
 func validModuleCode(code string) bool {
@@ -205,7 +237,16 @@ func (s *Service) CreateLesson(ctx context.Context, moduleID uuid.UUID, in Lesso
 		return models.Lesson{}, err
 	}
 
-	return s.indexLesson(ctx, lesson), nil
+	lesson = s.indexLesson(ctx, lesson)
+
+	s.log.InfoContext(ctx, "lesson created",
+		slog.String("lesson_id", lesson.ID.String()),
+		slog.String("module_id", moduleID.String()),
+		slog.String("type", string(lesson.Type)),
+		slog.String("index_status", string(lesson.IndexStatus)),
+	)
+
+	return lesson, nil
 }
 
 func (s *Service) UpdateLesson(ctx context.Context, id uuid.UUID, in LessonInput) (models.Lesson, error) {
@@ -223,7 +264,16 @@ func (s *Service) UpdateLesson(ctx context.Context, id uuid.UUID, in LessonInput
 		return models.Lesson{}, err
 	}
 
-	return s.indexLesson(ctx, lesson), nil
+	lesson = s.indexLesson(ctx, lesson)
+
+	s.log.InfoContext(ctx, "lesson updated",
+		slog.String("lesson_id", lesson.ID.String()),
+		slog.String("module_id", lesson.ModuleID.String()),
+		slog.Int("version", lesson.Version),
+		slog.String("index_status", string(lesson.IndexStatus)),
+	)
+
+	return lesson, nil
 }
 
 func (s *Service) DeleteLesson(ctx context.Context, id uuid.UUID) error {
@@ -240,6 +290,8 @@ func (s *Service) DeleteLesson(ctx context.Context, id uuid.UUID) error {
 			s.log.WarnContext(ctx, "failed to remove lesson from index", sl.Err(err))
 		}
 	}
+
+	s.log.InfoContext(ctx, "lesson deleted", slog.String("lesson_id", id.String()))
 
 	return nil
 }
@@ -284,6 +336,11 @@ func (s *Service) indexLesson(ctx context.Context, lesson models.Lesson) models.
 	lesson.IndexStatus = models.IndexReady
 	lesson.IndexError = nil
 
+	s.log.InfoContext(ctx, "lesson indexed",
+		slog.String("lesson_id", lesson.ID.String()),
+		slog.Int("version", lesson.Version),
+	)
+
 	return lesson
 }
 
@@ -327,7 +384,16 @@ func (s *Service) ReorderLessons(ctx context.Context, moduleID uuid.UUID, lesson
 		seen[id] = struct{}{}
 	}
 
-	return s.repo.ReorderLessons(ctx, moduleID, lessonIDs)
+	if err := s.repo.ReorderLessons(ctx, moduleID, lessonIDs); err != nil {
+		return err
+	}
+
+	s.log.InfoContext(ctx, "lessons reordered",
+		slog.String("module_id", moduleID.String()),
+		slog.Int("count", len(lessonIDs)),
+	)
+
+	return nil
 }
 
 func (s *Service) GetQuiz(ctx context.Context, moduleID uuid.UUID) (*models.Quiz, error) {
@@ -354,7 +420,19 @@ func (s *Service) SaveQuiz(ctx context.Context, moduleID uuid.UUID, in models.Ne
 
 	in.ModuleID = moduleID
 
-	return s.repo.SaveQuiz(ctx, in)
+	quiz, err := s.repo.SaveQuiz(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+
+	s.log.InfoContext(ctx, "quiz saved",
+		slog.String("quiz_id", quiz.ID.String()),
+		slog.String("module_id", moduleID.String()),
+		slog.Int("version", quiz.Version),
+		slog.Int("questions", len(quiz.Questions)),
+	)
+
+	return quiz, nil
 }
 
 func (s *Service) validateLesson(ctx context.Context, in LessonInput) error {

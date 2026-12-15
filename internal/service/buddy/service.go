@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"strings"
 
 	"github.com/google/uuid"
@@ -11,6 +12,7 @@ import (
 	"moy-business/internal/ai"
 	"moy-business/internal/domain"
 	"moy-business/internal/domain/models"
+	"moy-business/pkg/logger/sl"
 )
 
 const (
@@ -37,6 +39,7 @@ type AIClient interface {
 type Service struct {
 	repo Repository
 	ai   AIClient
+	log  *slog.Logger
 }
 
 type ChatResult struct {
@@ -46,8 +49,12 @@ type ChatResult struct {
 	SuggestContacts  bool
 }
 
-func New(repo Repository, client AIClient) *Service {
-	return &Service{repo: repo, ai: client}
+func New(repo Repository, client AIClient, log *slog.Logger) *Service {
+	if log == nil {
+		log = slog.Default()
+	}
+
+	return &Service{repo: repo, ai: client, log: log}
 }
 
 func (s *Service) Chat(ctx context.Context, authCtx models.AuthContext, content string) (ChatResult, error) {
@@ -71,6 +78,10 @@ func (s *Service) Chat(ctx context.Context, authCtx models.AuthContext, content 
 	}
 
 	if len(materials) == 0 {
+		s.log.InfoContext(ctx, "buddy chat: no allowed materials",
+			slog.String("user_id", authCtx.User.ID.String()),
+		)
+
 		return s.noAnswer(ctx, authCtx.User.ID, content)
 	}
 
@@ -97,6 +108,11 @@ func (s *Service) Chat(ctx context.Context, authCtx models.AuthContext, content 
 		Language:         "ru",
 	})
 	if err != nil {
+		s.log.WarnContext(ctx, "buddy chat failed",
+			slog.String("user_id", authCtx.User.ID.String()),
+			sl.Err(err),
+		)
+
 		if errors.Is(err, ai.ErrUnavailable) {
 			return ChatResult{}, domain.ErrAIUnavailable
 		}
@@ -147,6 +163,14 @@ func (s *Service) Chat(ctx context.Context, authCtx models.AuthContext, content 
 	if err != nil {
 		return ChatResult{}, err
 	}
+
+	s.log.InfoContext(ctx, "buddy chat answered",
+		slog.String("user_id", authCtx.User.ID.String()),
+		slog.String("status", status),
+		slog.Int("allowed_materials", len(allowed)),
+		slog.Int("sources", len(validSources)),
+		slog.Int("history", len(history)),
+	)
 
 	return ChatResult{
 		UserMessage:      userMessage,

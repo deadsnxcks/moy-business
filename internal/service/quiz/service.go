@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"math"
 	"time"
 
@@ -40,6 +41,7 @@ type RouteProvider interface {
 type Service struct {
 	repo  Repository
 	route RouteProvider
+	log   *slog.Logger
 }
 
 type Option struct {
@@ -88,8 +90,12 @@ type Result struct {
 	NextStep             *domain.NextStep
 }
 
-func New(repo Repository, route RouteProvider) *Service {
-	return &Service{repo: repo, route: route}
+func New(repo Repository, route RouteProvider, log *slog.Logger) *Service {
+	if log == nil {
+		log = slog.Default()
+	}
+
+	return &Service{repo: repo, route: route, log: log}
 }
 
 func (s *Service) Start(ctx context.Context, authCtx models.AuthContext, quizID uuid.UUID) (StartResult, error) {
@@ -172,6 +178,13 @@ func (s *Service) Start(ctx context.Context, authCtx models.AuthContext, quizID 
 	if err != nil {
 		return StartResult{}, err
 	}
+
+	s.log.InfoContext(ctx, "quiz attempt started",
+		slog.String("attempt_id", attempt.ID.String()),
+		slog.String("quiz_id", quiz.ID.String()),
+		slog.String("user_id", authCtx.User.ID.String()),
+		slog.Int("total_questions", attempt.TotalQuestions),
+	)
 
 	return StartResult{
 		AttemptID:      attempt.ID,
@@ -256,6 +269,13 @@ func (s *Service) Answer(
 		return Feedback{}, err
 	}
 
+	s.log.InfoContext(ctx, "quiz answer checked",
+		slog.String("attempt_id", attempt.ID.String()),
+		slog.String("question_id", questionID.String()),
+		slog.Bool("is_correct", selected.IsCorrect),
+		slog.Int("answered_count", len(answers)),
+	)
+
 	feedback := Feedback{
 		QuestionID:          questionID,
 		IsCorrect:           selected.IsCorrect,
@@ -319,6 +339,13 @@ func (s *Service) Complete(ctx context.Context, authCtx models.AuthContext, atte
 	if err := s.repo.CompleteAttempt(ctx, attempt.ID, correct, score, passed); err != nil {
 		return Result{}, err
 	}
+
+	s.log.InfoContext(ctx, "quiz attempt completed",
+		slog.String("attempt_id", attempt.ID.String()),
+		slog.String("quiz_id", attempt.QuizID.String()),
+		slog.Float64("score", score),
+		slog.Bool("passed", passed),
+	)
 
 	attempt.Status = models.AttemptCompleted
 	attempt.CorrectAnswers = correct

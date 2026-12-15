@@ -12,6 +12,7 @@ import (
 
 	"moy-business/internal/domain"
 	"moy-business/internal/domain/models"
+	"moy-business/pkg/logger/sl"
 	"moy-business/pkg/token"
 )
 
@@ -53,6 +54,11 @@ func (s *Service) Login(ctx context.Context, email, password string) (Result, er
 	user, err := s.repo.FindUserByEmail(ctx, email)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
+			s.log.WarnContext(ctx, "login failed",
+				sl.Masked("email", email),
+				slog.String("reason", "user_not_found"),
+			)
+
 			return Result{}, domain.ErrInvalidCredentials
 		}
 
@@ -60,25 +66,50 @@ func (s *Service) Login(ctx context.Context, email, password string) (Result, er
 	}
 
 	if user.PasswordHash == nil {
+		s.log.WarnContext(ctx, "login failed",
+			slog.String("user_id", user.ID.String()),
+			slog.String("reason", "no_password"),
+		)
+
 		return Result{}, domain.ErrInvalidCredentials
 	}
 
 	if err := bcrypt.CompareHashAndPassword([]byte(*user.PasswordHash), []byte(password)); err != nil {
+		s.log.WarnContext(ctx, "login failed",
+			slog.String("user_id", user.ID.String()),
+			slog.String("reason", "wrong_password"),
+		)
+
 		return Result{}, domain.ErrInvalidCredentials
 	}
 
-	return s.issue(ctx, user, models.ScopeFull, nil)
+	result, err := s.issue(ctx, user, models.ScopeFull, nil)
+	if err != nil {
+		return Result{}, err
+	}
+
+	s.log.InfoContext(ctx, "user logged in",
+		slog.String("user_id", user.ID.String()),
+		slog.String("role", string(user.Role)),
+		slog.String("scope", string(models.ScopeFull)),
+	)
+
+	return result, nil
 }
 
 func (s *Service) InvitationLogin(ctx context.Context, raw string) (Result, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
+		s.log.WarnContext(ctx, "invitation login failed", slog.String("reason", "empty_token"))
+
 		return Result{}, domain.ErrInvitationInvalid
 	}
 
 	invitation, err := s.repo.FindInvitationByTokenHash(ctx, token.Hash(raw))
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
+			s.log.WarnContext(ctx, "invitation login failed", slog.String("reason", "not_found"))
+
 			return Result{}, domain.ErrInvitationInvalid
 		}
 
@@ -86,6 +117,11 @@ func (s *Service) InvitationLogin(ctx context.Context, raw string) (Result, erro
 	}
 
 	if invitation.UsedAt != nil || !time.Now().Before(invitation.ExpiresAt) {
+		s.log.WarnContext(ctx, "invitation login failed",
+			slog.String("invitation_id", invitation.ID.String()),
+			slog.String("reason", "used_or_expired"),
+		)
+
 		return Result{}, domain.ErrInvitationInvalid
 	}
 
@@ -94,7 +130,18 @@ func (s *Service) InvitationLogin(ctx context.Context, raw string) (Result, erro
 		return Result{}, err
 	}
 
-	return s.issue(ctx, user, models.ScopePreOnboarding, &invitation.ID)
+	result, err := s.issue(ctx, user, models.ScopePreOnboarding, &invitation.ID)
+	if err != nil {
+		return Result{}, err
+	}
+
+	s.log.InfoContext(ctx, "invitation session created",
+		slog.String("user_id", user.ID.String()),
+		slog.String("invitation_id", invitation.ID.String()),
+		slog.String("scope", string(models.ScopePreOnboarding)),
+	)
+
+	return result, nil
 }
 
 func (s *Service) Authenticate(ctx context.Context, raw string) (models.AuthContext, error) {
@@ -138,7 +185,13 @@ func (s *Service) Authenticate(ctx context.Context, raw string) (models.AuthCont
 }
 
 func (s *Service) Logout(ctx context.Context, sessionID uuid.UUID) error {
-	return s.repo.RevokeSession(ctx, sessionID)
+	if err := s.repo.RevokeSession(ctx, sessionID); err != nil {
+		return err
+	}
+
+	s.log.InfoContext(ctx, "user logged out", slog.String("session_id", sessionID.String()))
+
+	return nil
 }
 
 func (s *Service) issue(

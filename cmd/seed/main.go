@@ -265,7 +265,7 @@ func importContent(ctx context.Context, cfg *config.Config, log *slog.Logger) er
 	fileService := filesvc.New(repo, cfg.Files.StorageDir, filesvc.Limits{
 		MaxPDFBytes:   cfg.Files.MaxPDFBytes,
 		MaxImageBytes: cfg.Files.MaxImageBytes,
-	})
+	}, log)
 	aiClient := ai.New(cfg.AI.ServiceURL, cfg.AI.InternalToken, cfg.AI.ChatTimeout(), cfg.AI.IndexTimeout())
 	indexer := indexing.New(aiClient, repo, cfg.Files.StorageDir)
 	contentService := contentsvc.New(repo, repo, indexer, log)

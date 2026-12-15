@@ -3,6 +3,7 @@ package admin
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 
 	"github.com/google/uuid"
@@ -31,6 +32,7 @@ type RouteProvider interface {
 type Service struct {
 	repo  Repository
 	route RouteProvider
+	log   *slog.Logger
 }
 
 type Details struct {
@@ -66,8 +68,12 @@ type DecideResult struct {
 	Progress models.Progress
 }
 
-func New(repo Repository, route RouteProvider) *Service {
-	return &Service{repo: repo, route: route}
+func New(repo Repository, route RouteProvider, log *slog.Logger) *Service {
+	if log == nil {
+		log = slog.Default()
+	}
+
+	return &Service{repo: repo, route: route, log: log}
 }
 
 func (s *Service) Employee(ctx context.Context, id uuid.UUID) (Details, error) {
@@ -133,7 +139,13 @@ func (s *Service) Delete(ctx context.Context, id uuid.UUID) error {
 		return err
 	}
 
-	return s.repo.DeleteEmployee(ctx, id)
+	if err := s.repo.DeleteEmployee(ctx, id); err != nil {
+		return err
+	}
+
+	s.log.InfoContext(ctx, "employee deleted", slog.String("employee_id", id.String()))
+
+	return nil
 }
 
 func (s *Service) Decide(
@@ -194,6 +206,18 @@ func (s *Service) Decide(
 	if err != nil {
 		return DecideResult{}, err
 	}
+
+	attrs := []any{
+		slog.String("decision_id", saved.ID.String()),
+		slog.String("employee_id", employee.ID.String()),
+		slog.String("admin_id", adminID.String()),
+		slog.String("type", string(saved.Type)),
+	}
+	if saved.ModuleID != nil {
+		attrs = append(attrs, slog.String("module_id", saved.ModuleID.String()))
+	}
+
+	s.log.InfoContext(ctx, "adaptation decision created", attrs...)
 
 	status := models.EnrollmentCompleted
 	if saved.Type == models.DecisionReworkRequired {

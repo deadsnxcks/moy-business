@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -78,6 +80,10 @@ func (f *fakeAI) Chat(_ context.Context, request ai.ChatRequest) (ai.ChatRespons
 	return f.response, f.err
 }
 
+func testLogger() *slog.Logger {
+	return slog.New(slog.NewTextHandler(io.Discard, nil))
+}
+
 func authCtx(scope models.Scope) models.AuthContext {
 	return models.AuthContext{
 		SessionID: uuid.New(),
@@ -89,7 +95,7 @@ func authCtx(scope models.Scope) models.AuthContext {
 func TestChatNoMaterialsSkipsAI(t *testing.T) {
 	repo := &fakeRepo{enrollment: models.Enrollment{ID: uuid.New()}}
 	client := &fakeAI{}
-	svc := New(repo, client)
+	svc := New(repo, client, testLogger())
 
 	result, err := svc.Chat(context.Background(), authCtx(models.ScopePreOnboarding), "Вопрос?")
 	if err != nil {
@@ -122,7 +128,7 @@ func TestChatPreUsesRestrictedAllowlist(t *testing.T) {
 			Title:         "NDA",
 		}},
 	}}
-	svc := New(repo, client)
+	svc := New(repo, client, testLogger())
 
 	result, err := svc.Chat(context.Background(), authCtx(models.ScopePreOnboarding), "Вопрос?")
 	if err != nil {
@@ -155,7 +161,7 @@ func TestChatDropsSourceOutsideAllowlist(t *testing.T) {
 			Title:         "Чужой материал",
 		}},
 	}}
-	svc := New(repo, client)
+	svc := New(repo, client, testLogger())
 
 	result, err := svc.Chat(context.Background(), authCtx(models.ScopePreOnboarding), "Вопрос?")
 	if err != nil {
@@ -190,7 +196,7 @@ func TestChatStaleVersionIsDropped(t *testing.T) {
 			Title:         "Старая версия",
 		}},
 	}}
-	svc := New(repo, client)
+	svc := New(repo, client, testLogger())
 
 	result, err := svc.Chat(context.Background(), authCtx(models.ScopePreOnboarding), "Вопрос?")
 	if err != nil {
@@ -208,7 +214,7 @@ func TestChatAIUnavailable(t *testing.T) {
 		materials:  []models.IndexedMaterial{{LessonID: uuid.New(), Version: 1}},
 	}
 	client := &fakeAI{err: ai.ErrUnavailable}
-	svc := New(repo, client)
+	svc := New(repo, client, testLogger())
 
 	_, err := svc.Chat(context.Background(), authCtx(models.ScopePreOnboarding), "Вопрос?")
 	if !errors.Is(err, domain.ErrAIUnavailable) {
@@ -225,7 +231,7 @@ func TestChatFullAccess(t *testing.T) {
 		materials:  []models.IndexedMaterial{{LessonID: uuid.New(), Version: 1}},
 	}
 	client := &fakeAI{response: ai.ChatResponse{Status: "NO_ANSWER", Answer: "Нет ответа"}}
-	svc := New(repo, client)
+	svc := New(repo, client, testLogger())
 
 	if _, err := svc.Chat(context.Background(), authCtx(models.ScopeFull), "Вопрос?"); err != nil {
 		t.Fatalf("chat: %v", err)
@@ -237,7 +243,7 @@ func TestChatFullAccess(t *testing.T) {
 }
 
 func TestChatEmptyMessage(t *testing.T) {
-	svc := New(&fakeRepo{}, &fakeAI{})
+	svc := New(&fakeRepo{}, &fakeAI{}, testLogger())
 
 	_, err := svc.Chat(context.Background(), authCtx(models.ScopePreOnboarding), "   ")
 	if !errors.Is(err, domain.ErrEmptyMessage) {

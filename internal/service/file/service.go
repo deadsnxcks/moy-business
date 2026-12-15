@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -30,13 +31,19 @@ type Service struct {
 	repo       Repository
 	storageDir string
 	limits     Limits
+	log        *slog.Logger
 }
 
-func New(repo Repository, storageDir string, limits Limits) *Service {
+func New(repo Repository, storageDir string, limits Limits, log *slog.Logger) *Service {
+	if log == nil {
+		log = slog.Default()
+	}
+
 	return &Service{
 		repo:       repo,
 		storageDir: storageDir,
 		limits:     limits,
+		log:        log,
 	}
 }
 
@@ -82,6 +89,12 @@ func (s *Service) Save(ctx context.Context, originalName string, data []byte) (m
 		return models.File{}, err
 	}
 
+	s.log.InfoContext(ctx, "file uploaded",
+		slog.String("file_id", file.ID.String()),
+		slog.String("mime_type", file.MimeType),
+		slog.Int64("size_bytes", file.SizeBytes),
+	)
+
 	return file, nil
 }
 
@@ -107,6 +120,11 @@ func (s *Service) Open(
 		}
 
 		if !allowed {
+			s.log.WarnContext(ctx, "file access denied",
+				slog.String("file_id", fileID.String()),
+				slog.String("user_id", authCtx.User.ID.String()),
+			)
+
 			return models.File{}, nil, domain.ErrNotFound
 		}
 	}
