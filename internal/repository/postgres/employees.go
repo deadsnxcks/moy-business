@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -182,4 +183,50 @@ func toDomainEnrollment(enrollment sqlcgen.Enrollment) models.Enrollment {
 		StartedAt:   enrollment.StartedAt,
 		CompletedAt: enrollment.CompletedAt,
 	}
+}
+
+func (r *Repository) ReplaceInvitation(
+	ctx context.Context,
+	userID uuid.UUID,
+	tokenHash string,
+	expiresAt time.Time,
+) (models.Invitation, error) {
+	const op = "repository.postgres.ReplaceInvitation"
+
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return models.Invitation{}, fmt.Errorf("%s: begin: %w", op, err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	q := r.queries.WithTx(tx)
+
+	if err := q.RevokeUserInvitations(ctx, userID); err != nil {
+		return models.Invitation{}, fmt.Errorf("%s: revoke invitations: %w", op, err)
+	}
+
+	if err := q.RevokePreSessions(ctx, userID); err != nil {
+		return models.Invitation{}, fmt.Errorf("%s: revoke sessions: %w", op, err)
+	}
+
+	row, err := q.CreateInvitation(ctx, sqlcgen.CreateInvitationParams{
+		UserID:    userID,
+		TokenHash: tokenHash,
+		ExpiresAt: expiresAt,
+	})
+	if err != nil {
+		return models.Invitation{}, fmt.Errorf("%s: create: %w", op, err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return models.Invitation{}, fmt.Errorf("%s: commit: %w", op, err)
+	}
+
+	return models.Invitation{
+		ID:        row.ID,
+		UserID:    row.UserID,
+		ExpiresAt: row.ExpiresAt,
+		UsedAt:    row.UsedAt,
+		CreatedAt: row.CreatedAt,
+	}, nil
 }

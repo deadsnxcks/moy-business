@@ -656,6 +656,89 @@ func (r *Repository) UpdateModule(ctx context.Context, id uuid.UUID, in models.N
 	}, nil
 }
 
+func (r *Repository) ReorderModules(ctx context.Context, moduleIDs []uuid.UUID) error {
+	const op = "repository.postgres.ReorderModules"
+
+	if len(moduleIDs) == 0 {
+		return domain.ErrInvalidModule
+	}
+
+	first, err := r.FindModuleByID(ctx, moduleIDs[0])
+	if err != nil {
+		return err
+	}
+
+	rows, err := r.pool.Query(ctx, `SELECT id, is_pre_onboarding FROM modules WHERE route_id = $1`, first.RouteID)
+	if err != nil {
+		return fmt.Errorf("%s: list: %w", op, err)
+	}
+
+	defer rows.Close()
+
+	existing := make(map[uuid.UUID]bool, len(moduleIDs))
+	var preOnboarding *uuid.UUID
+
+	for rows.Next() {
+		var id uuid.UUID
+		var isPre bool
+
+		if err := rows.Scan(&id, &isPre); err != nil {
+			return fmt.Errorf("%s: scan: %w", op, err)
+		}
+
+		existing[id] = true
+
+		if isPre {
+			pre := id
+			preOnboarding = &pre
+		}
+	}
+
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("%s: rows: %w", op, err)
+	}
+
+	if len(existing) != len(moduleIDs) {
+		return domain.ErrInvalidModule
+	}
+
+	if preOnboarding != nil && moduleIDs[0] != *preOnboarding {
+		return domain.ErrInvalidModule
+	}
+
+	seen := make(map[uuid.UUID]bool, len(moduleIDs))
+	for _, id := range moduleIDs {
+		if !existing[id] || seen[id] {
+			return domain.ErrInvalidModule
+		}
+
+		seen[id] = true
+	}
+
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("%s: begin: %w", op, err)
+	}
+
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	if _, err := tx.Exec(ctx, `UPDATE modules SET sort_order = sort_order + 1000 WHERE route_id = $1`, first.RouteID); err != nil {
+		return fmt.Errorf("%s: shift: %w", op, err)
+	}
+
+	for i, id := range moduleIDs {
+		if _, err := tx.Exec(ctx, `UPDATE modules SET sort_order = $2 WHERE id = $1`, id, i); err != nil {
+			return fmt.Errorf("%s: set order: %w", op, err)
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("%s: commit: %w", op, err)
+	}
+
+	return nil
+}
+
 func (r *Repository) DeleteModule(ctx context.Context, id uuid.UUID) error {
 	const op = "repository.postgres.DeleteModule"
 

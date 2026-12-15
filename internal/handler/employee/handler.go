@@ -19,6 +19,7 @@ type Service interface {
 	Create(ctx context.Context, in employeesvc.CreateInput) (employeesvc.CreateResult, error)
 	List(ctx context.Context) ([]employeesvc.WithProgress, error)
 	ListPositions(ctx context.Context) ([]models.Position, error)
+	ReissueInvitation(ctx context.Context, userID uuid.UUID) (employeesvc.ReissueResult, error)
 }
 
 type Handler struct {
@@ -47,6 +48,11 @@ type createResponse struct {
 type positionDTO struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+}
+
+type reissueResponse struct {
+	InvitationURL       string `json:"invitation_url"`
+	InvitationExpiresAt string `json:"invitation_expires_at"`
 }
 
 type progressDTO struct {
@@ -102,6 +108,25 @@ func (h *Handler) Create(c *gin.Context) {
 		Status:              string(result.Employee.Enrollment.Status),
 		InvitationURL:       result.InvitationURL,
 		InvitationExpiresAt: result.InvitationExpiresAt.UTC().Format(time.RFC3339),
+	})
+}
+
+func (h *Handler) ReissueInvitation(c *gin.Context) {
+	id, ok := httpx.ParseUUIDParam(c, "id")
+	if !ok {
+		return
+	}
+
+	result, err := h.svc.ReissueInvitation(c.Request.Context(), id)
+	if err != nil {
+		httpx.RespondError(c, err)
+
+		return
+	}
+
+	c.JSON(http.StatusCreated, reissueResponse{
+		InvitationURL:       result.InvitationURL,
+		InvitationExpiresAt: result.ExpiresAt.UTC().Format(time.RFC3339),
 	})
 }
 

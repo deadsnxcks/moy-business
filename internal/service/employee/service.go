@@ -20,6 +20,13 @@ type Repository interface {
 	CreateEmployee(ctx context.Context, in models.NewEmployee) (models.EmployeeCreated, error)
 	ListEmployees(ctx context.Context) ([]models.EmployeeListItem, error)
 	EmployeeProgress(ctx context.Context, enrollmentID uuid.UUID) (models.Progress, error)
+	FindUserWithPosition(ctx context.Context, id uuid.UUID) (models.User, error)
+	ReplaceInvitation(
+		ctx context.Context,
+		userID uuid.UUID,
+		tokenHash string,
+		expiresAt time.Time,
+	) (models.Invitation, error)
 }
 
 type Service struct {
@@ -41,6 +48,11 @@ type CreateResult struct {
 	InvitationToken     string
 	InvitationURL       string
 	InvitationExpiresAt time.Time
+}
+
+type ReissueResult struct {
+	InvitationURL string
+	ExpiresAt     time.Time
 }
 
 type WithProgress struct {
@@ -95,6 +107,34 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (CreateResult, err
 		InvitationToken:     raw,
 		InvitationURL:       s.frontendBaseURL + "/invite/" + raw,
 		InvitationExpiresAt: created.Invitation.ExpiresAt,
+	}, nil
+}
+
+func (s *Service) ReissueInvitation(ctx context.Context, userID uuid.UUID) (ReissueResult, error) {
+	user, err := s.repo.FindUserWithPosition(ctx, userID)
+	if err != nil {
+		return ReissueResult{}, err
+	}
+
+	if user.Email != nil {
+		return ReissueResult{}, domain.ErrAccountAlreadyIssued
+	}
+
+	raw, hash, err := token.Generate()
+	if err != nil {
+		return ReissueResult{}, err
+	}
+
+	expiresAt := time.Now().Add(s.invitationTTL)
+
+	invitation, err := s.repo.ReplaceInvitation(ctx, userID, hash, expiresAt)
+	if err != nil {
+		return ReissueResult{}, err
+	}
+
+	return ReissueResult{
+		InvitationURL: s.frontendBaseURL + "/invite/" + raw,
+		ExpiresAt:     invitation.ExpiresAt,
 	}, nil
 }
 

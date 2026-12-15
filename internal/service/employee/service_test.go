@@ -19,14 +19,17 @@ type fakeEmployeeRepo struct {
 	routes       map[uuid.UUID]models.Route
 	employees    []models.EmployeeListItem
 	progress     map[uuid.UUID]models.Progress
+	users        map[uuid.UUID]models.User
 	lastNew      models.NewEmployee
 	createCalled bool
+	revoked      bool
 }
 
 func newFakeEmployeeRepo() *fakeEmployeeRepo {
 	return &fakeEmployeeRepo{
 		routes:   make(map[uuid.UUID]models.Route),
 		progress: make(map[uuid.UUID]models.Progress),
+		users:    make(map[uuid.UUID]models.User),
 	}
 }
 
@@ -81,6 +84,30 @@ func (f *fakeEmployeeRepo) ListEmployees(_ context.Context) ([]models.EmployeeLi
 
 func (f *fakeEmployeeRepo) EmployeeProgress(_ context.Context, enrollmentID uuid.UUID) (models.Progress, error) {
 	return f.progress[enrollmentID], nil
+}
+
+func (f *fakeEmployeeRepo) FindUserWithPosition(_ context.Context, id uuid.UUID) (models.User, error) {
+	user, ok := f.users[id]
+	if !ok {
+		return models.User{}, domain.ErrNotFound
+	}
+
+	return user, nil
+}
+
+func (f *fakeEmployeeRepo) ReplaceInvitation(
+	_ context.Context,
+	userID uuid.UUID,
+	_ string,
+	expiresAt time.Time,
+) (models.Invitation, error) {
+	f.revoked = true
+
+	return models.Invitation{
+		ID:        uuid.New(),
+		UserID:    userID,
+		ExpiresAt: expiresAt,
+	}, nil
 }
 
 func newTestEmployeeService(repo Repository) *Service {
@@ -162,5 +189,49 @@ func TestListEmployeesWithProgress(t *testing.T) {
 	}
 	if result[0].Progress.CompletedSteps != 4 || result[0].Progress.TotalSteps != 20 {
 		t.Fatalf("unexpected progress: %+v", result[0].Progress)
+	}
+}
+
+func TestReissueInvitation(t *testing.T) {
+	repo := newFakeEmployeeRepo()
+	userID := uuid.New()
+	repo.users[userID] = models.User{ID: userID, Role: models.RoleEmployee}
+	svc := newTestEmployeeService(repo)
+
+	result, err := svc.ReissueInvitation(context.Background(), userID)
+	if err != nil {
+		t.Fatalf("reissue: %v", err)
+	}
+
+	if result.InvitationURL == "" {
+		t.Fatal("invitation url is empty")
+	}
+	if !repo.revoked {
+		t.Fatal("old invitations must be revoked")
+	}
+}
+
+func TestReissueInvitationRejectsIssuedAccount(t *testing.T) {
+	repo := newFakeEmployeeRepo()
+	userID := uuid.New()
+	email := "petrov@stell-demo.example"
+	repo.users[userID] = models.User{ID: userID, Email: &email}
+	svc := newTestEmployeeService(repo)
+
+	_, err := svc.ReissueInvitation(context.Background(), userID)
+	if !errors.Is(err, domain.ErrAccountAlreadyIssued) {
+		t.Fatalf("err = %v, want ErrAccountAlreadyIssued", err)
+	}
+	if repo.revoked {
+		t.Fatal("invitations must not be touched for issued account")
+	}
+}
+
+func TestReissueInvitationUnknownUser(t *testing.T) {
+	svc := newTestEmployeeService(newFakeEmployeeRepo())
+
+	_, err := svc.ReissueInvitation(context.Background(), uuid.New())
+	if !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("err = %v, want ErrNotFound", err)
 	}
 }

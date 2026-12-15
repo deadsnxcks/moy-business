@@ -21,6 +21,7 @@ type Repository interface {
 	CreateModule(ctx context.Context, in models.NewModule) (models.Module, error)
 	UpdateModule(ctx context.Context, id uuid.UUID, in models.NewModule) (models.Module, error)
 	DeleteModule(ctx context.Context, id uuid.UUID) error
+	ReorderModules(ctx context.Context, moduleIDs []uuid.UUID) error
 	ListLessonsByModule(ctx context.Context, moduleID uuid.UUID) ([]models.Lesson, error)
 	FindLessonByID(ctx context.Context, id uuid.UUID) (models.Lesson, error)
 	CreateLesson(ctx context.Context, in models.NewLesson) (models.Lesson, error)
@@ -121,6 +122,14 @@ func (s *Service) UpdateModule(ctx context.Context, id uuid.UUID, in ModuleInput
 
 func (s *Service) DeleteModule(ctx context.Context, id uuid.UUID) error {
 	return s.repo.DeleteModule(ctx, id)
+}
+
+func (s *Service) ReorderModules(ctx context.Context, moduleIDs []uuid.UUID) error {
+	if len(moduleIDs) == 0 {
+		return domain.ErrInvalidModule
+	}
+
+	return s.repo.ReorderModules(ctx, moduleIDs)
 }
 
 func validModuleCode(code string) bool {

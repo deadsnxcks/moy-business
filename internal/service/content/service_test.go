@@ -465,6 +465,10 @@ func (f *fakeContentRepo) DeleteModule(_ context.Context, id uuid.UUID) error {
 	return nil
 }
 
+func (f *fakeContentRepo) ReorderModules(_ context.Context, _ []uuid.UUID) error {
+	return nil
+}
+
 func TestUpdateModuleNormalizesCode(t *testing.T) {
 	repo, files, moduleID, _ := contentFixture()
 	svc := New(repo, files, nil, nil)

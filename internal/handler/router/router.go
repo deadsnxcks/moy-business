@@ -109,6 +109,7 @@ func New(
 			admin.GET("/positions", employeeHandler.ListPositions)
 			admin.GET("/admin/employees", employeeHandler.List)
 			admin.POST("/admin/employees", employeeHandler.Create)
+			admin.POST("/admin/employees/:id/invitation", employeeHandler.ReissueInvitation)
 			admin.GET("/admin/employees/:id", adminHandler.Employee)
 			admin.GET("/admin/employees/:id/attempts", adminHandler.Attempts)
 			admin.POST("/admin/employees/:id/decisions", adminHandler.Decide)
@@ -116,6 +117,7 @@ func New(
 
 			admin.GET("/admin/modules", contentHandler.ListModules)
 			admin.POST("/admin/modules", contentHandler.CreateModule)
+			admin.PATCH("/admin/modules/order", contentHandler.ReorderModules)
 			admin.PATCH("/admin/modules/:id", contentHandler.UpdateModule)
 			admin.DELETE("/admin/modules/:id", contentHandler.DeleteModule)
 			admin.GET("/admin/modules/:id", contentHandler.GetModule)

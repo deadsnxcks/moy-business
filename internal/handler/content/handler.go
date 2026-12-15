@@ -18,6 +18,7 @@ type Service interface {
 	CreateModule(ctx context.Context, in contentsvc.ModuleInput) (models.Module, error)
 	UpdateModule(ctx context.Context, id uuid.UUID, in contentsvc.ModuleInput) (models.Module, error)
 	DeleteModule(ctx context.Context, id uuid.UUID) error
+	ReorderModules(ctx context.Context, moduleIDs []uuid.UUID) error
 	GetModule(ctx context.Context, id uuid.UUID) (contentsvc.ModuleDetails, error)
 	ListLessons(ctx context.Context, moduleID uuid.UUID) ([]models.Lesson, error)
 	CreateLesson(ctx context.Context, moduleID uuid.UUID, in contentsvc.LessonInput) (models.Lesson, error)
@@ -84,6 +85,10 @@ type createModuleRequest struct {
 	Description  string  `json:"description"`
 	RequiresQuiz *bool   `json:"requires_quiz"`
 	RouteID      *string `json:"route_id"`
+}
+
+type moduleOrderRequest struct {
+	ModuleIDs []string `json:"module_ids" binding:"required"`
 }
 
 type updateModuleRequest struct {
@@ -239,6 +244,28 @@ func (h *Handler) DeleteModule(c *gin.Context) {
 	}
 
 	if err := h.svc.DeleteModule(c.Request.Context(), id); err != nil {
+		httpx.RespondError(c, err)
+
+		return
+	}
+
+	c.Status(http.StatusNoContent)
+}
+
+func (h *Handler) ReorderModules(c *gin.Context) {
+	var req moduleOrderRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		httpx.RespondValidation(c)
+
+		return
+	}
+
+	moduleIDs, ok := httpx.ParseUUIDs(c, req.ModuleIDs)
+	if !ok {
+		return
+	}
+
+	if err := h.svc.ReorderModules(c.Request.Context(), moduleIDs); err != nil {
 		httpx.RespondError(c, err)
 
 		return

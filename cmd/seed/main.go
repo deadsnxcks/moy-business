@@ -276,6 +276,7 @@ func importContent(ctx context.Context, cfg *config.Config, log *slog.Logger) er
 	}
 
 	lessonIDs := make(map[string]uuid.UUID)
+	demoFiles := make(map[string]string)
 
 	for _, module := range data.Modules {
 		moduleID, ok := moduleIDs[module.Code]
@@ -293,6 +294,10 @@ func importContent(ctx context.Context, cfg *config.Config, log *slog.Logger) er
 		}
 
 		for _, lesson := range module.Lessons {
+			if lesson.Type == string(models.LessonPDF) && lesson.File != "" {
+				demoFiles[lesson.Title] = filepath.Join(cfg.Demo.DataDir, lesson.File)
+			}
+
 			if _, ok := lessonIDs[lesson.Title]; ok {
 				continue
 			}
@@ -378,9 +383,80 @@ func importContent(ctx context.Context, cfg *config.Config, log *slog.Logger) er
 		log.Info("demo quiz imported", slog.String("module", module.Code))
 	}
 
+	if err := restoreLessonFiles(ctx, repo, cfg, demoFiles, log); err != nil {
+		return fmt.Errorf("restore lesson files: %w", err)
+	}
+
 	if err := reindexAll(ctx, repo, contentService, log); err != nil {
 		return fmt.Errorf("reindex demo content: %w", err)
 	}
+
+	return nil
+}
+
+func restoreLessonFiles(
+	ctx context.Context,
+	repo *postgres.Repository,
+	cfg *config.Config,
+	sources map[string]string,
+	log *slog.Logger,
+) error {
+	modules, err := repo.ListModules(ctx)
+	if err != nil {
+		return err
+	}
+
+	restored := 0
+
+	for _, module := range modules {
+		lessons, err := repo.ListLessonsByModule(ctx, module.ID)
+		if err != nil {
+			return err
+		}
+
+		for _, lesson := range lessons {
+			if lesson.FileID == nil {
+				continue
+			}
+
+			file, err := repo.FindFileByID(ctx, *lesson.FileID)
+			if err != nil {
+				log.Warn("lesson file record not found", sl.Err(err))
+
+				continue
+			}
+
+			target := filepath.Join(cfg.Files.StorageDir, file.StorageKey)
+			if _, err := os.Stat(target); err == nil {
+				continue
+			}
+
+			source, ok := sources[lesson.Title]
+			if !ok {
+				log.Warn("demo source for lesson file not found",
+					slog.String("lesson", lesson.Title))
+
+				continue
+			}
+
+			data, err := os.ReadFile(source)
+			if err != nil {
+				return fmt.Errorf("read %s: %w", source, err)
+			}
+
+			if err := os.MkdirAll(cfg.Files.StorageDir, 0o755); err != nil {
+				return fmt.Errorf("create storage dir: %w", err)
+			}
+
+			if err := os.WriteFile(target, data, 0o644); err != nil {
+				return fmt.Errorf("write %s: %w", target, err)
+			}
+
+			restored++
+		}
+	}
+
+	log.Info("demo lesson files restored", slog.Int("files", restored))
 
 	return nil
 }
